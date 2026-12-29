@@ -2,17 +2,17 @@
 
 A small, local web app that reads your text aloud using [OpenRouter](https://openrouter.ai) text-to-speech (TTS).
 
-Paste text, pick a voice and model, stream the audio as it's generated, then use a navigable player (waveform, scrubbing, speed) to listen without losing your place. Past readings land in a history table with playback, download and delete, and a monthly cost graph keeps track of what you've spent.
+Paste text, pick a model and voice, and the audio plays **live** as it's generated. When it finishes, a **navigable player** takes over — waveform, scrubbing and speed control — so you never lose your place in long text. Everything lands in History with playback, download and delete, and a monthly graph tracks what you've actually spent.
 
-No auth — it's designed to run locally or behind something like [Pangolin](https://pangolin.to) for access control.
+No auth — it's built to run locally or behind something like [Pangolin](https://pangolin.to).
 
 ## Stack
 
-- **Python 3.12** / **FastAPI**
-- **Jinja2** templates + **Material Web Components** (Material 3), no SPA build step
-- **SQLite** via raw SQL (no ORM), numbered `.sql` migrations
-- **uv** for deps, **ruff** for lint/format, **ty** for type checking
-- **Docker** — single container, published to GHCR by CI
+- **Python** / **FastAPI** (uv, ruff, ty)
+- **Jinja2** templates + **Material Web Components** (Material 3) — no SPA build step, no framework
+- **SQLite** via raw SQL, applied through numbered migrations
+- **Docker** — one image, published to GHCR by CI; example `docker-compose.yml` included
+- Client-side bits kept to a minimum: `wavesurfer.js` (playback) and Chart.js (monthly graph), both pinned
 
 ## Quick start
 
@@ -20,44 +20,48 @@ No auth — it's designed to run locally or behind something like [Pangolin](htt
 docker compose up
 ```
 
-Then open <http://localhost:8000>. Your API key, SQLite database and audio files live in the mounted `./data` directory.
+Open <http://localhost:8000>. Your OpenRouter key, the SQLite database and all audio files live in the mounted `./data` directory.
 
-> Your OpenRouter key is stored server-side in SQLite and never leaves the container (it's masked in the UI after saving).
+> The key is stored server-side in SQLite and masked in the UI after saving; it never leaves the container.
 
 ## Configure
 
-On the Config page you enter your OpenRouter API key and pick a TTS model. Each model shows an **estimated price per minute**, derived from OpenRouter's current per-character rate at a fixed 1,000 chars ≈ 1 minute of speech (clearly labelled as an estimate).
+Enter your OpenRouter API key, pick a TTS model, then a voice for that model (voices are model-specific, e.g. `george` for Eleven v4).
+
+Each model shows a **per-minute estimate** — its per-character rate × 1,000 chars/min. It is an estimate for choosing a model, nothing more; the amount you're actually charged per reading is shown separately once OpenRouter reports usage.
 
 Default models, chosen for a price/performance spread:
 
-| Model | ≈ $/min (est.) |
+| Model | ≈ per-minute estimate |
 |---|---|
-| `mistralai/voxtral-mini-tts-3-1` | ~0.013 |
-| `speechify/simba-3.5` | ~0.015 |
-| `qwen/qwen-audio-3.1-tts-plus` | ~0.030 |
-| `elevenlabs/eleven-v4` | ~0.080 |
+| `mistralai/voxtral-mini-tts-3-1` | ~$0.013 |
+| `speechify/simba-3.5` | ~$0.015 |
+| `qwen/qwen-audio-3.1-tts-plus` | ~$0.030 |
+| `elevenlabs/eleven-v4` | ~$0.080 |
 
-You can also add a custom model by entering its ID and manual rate.
+You can also add a **custom model** by entering its id and your own per-character rate.
 
 ## Features
 
-- **Streaming generation** — audio bytes play as they arrive.
-- **Navigable playback** — waveform, scrubbing and speed control after a reading finishes.
-- **Actual cost** — per-reading cost is pulled from OpenRouter (never a guess) and shown once available.
-- **History** — table with expandable text, play, download and delete.
-- **Delete keeps costs** — deleting a reading removes its text and audio but leaves the cost ledger intact.
-- **Monthly cost graph** — total spend per UTC calendar month.
+- **Live playback** — audio plays while generation streams.
+- **Navigable playback** — waveform, scrubbing and speed control once the file is complete.
+- **Actual cost** — the real spend per Reading, pulled from OpenRouter after generation; never a guess. Nothing is shown until it's fetched.
+- **History** — a table of past Readings with expandable text, play, download and delete.
+- **Delete keeps costs** — deleting a Reading removes its text and audio but leaves its cost event, so the monthly graph stays accurate.
+- **Monthly cost graph** — total spend per UTC calendar month (Chart.js).
 
 ## Architecture
 
 ```
-browser ──► FastAPI (Jinja2 + MWC) ──► OpenRouter `/api/v1/audio/speech`
+browser ──► FastAPI (Jinja2 + MWC) ──► OpenRouter /api/v1/audio/speech
                  │
-                 ├── SQLite (raw SQL, in /data)
-                 └── audio/*.mp3 (in /data)
+                 ├── SQLite (raw SQL, migrations by PRAGMA user_version)
+                 └── data/audio/*.mp3  (mounted volume)
 ```
 
-TTS calls are proxied through the backend: the server streams response bytes to the browser while writing the audio file to disk, and captures the generation id for cost lookup.
+Generations are proxied through the backend: the server streams response bytes to the browser while writing the MP3 to disk, and captures the generation id for the cost lookup.
+
+Terminology lives in [GLOSSARY.md](GLOSSARY.md) — code, issues and docs should follow it.
 
 ## Development
 
@@ -65,6 +69,7 @@ TTS calls are proxied through the backend: the server streams response bytes to 
 uv sync
 ruff check .
 ty check .
+pytest
 ```
 
 ## License
