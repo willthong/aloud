@@ -1,0 +1,8 @@
+services:
+  aloud:
+    image: ghcr.io/willthong/aloud:latest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
