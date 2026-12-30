@@ -617,6 +617,8 @@ async function initGeneratePage() {
       return;
     }
 
+    byId("player-section").hidden = false;
+
     let model = form.dataset.model;
     let voice = form.dataset.voice;
     if (!model) {
@@ -633,7 +635,6 @@ async function initGeneratePage() {
       return;
     }
 
-    byId("player-section").hidden = false;
     generating = true;
     livePaused = false;
     refreshLiveToggle();
