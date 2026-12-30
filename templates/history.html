@@ -32,6 +32,14 @@
 
     <div class="table-wrap">
       <table class="readings-table">
+        <colgroup>
+          <col class="col-select" />
+          <col />
+          <col />
+          <col />
+          <col />
+          <col class="col-actions" />
+        </colgroup>
         <thead>
           <tr>
             <th scope="col" class="select-cell">
@@ -64,39 +72,45 @@
               </td>
               <td data-field="model"><code>{{ reading.model }}</code></td>
               <td data-field="cost">{{ reading.cost|format_cost }}</td>
-              <td>
-                <details>
+              <td class="text-toggle-cell">
+                <details class="reading-details" data-reading-details>
                   <summary>Show text</summary>
-                  <p data-field="text" class="reading-text">{{ reading.text }}</p>
                 </details>
               </td>
-              <td class="row-actions">
-                <button
-                  type="button"
-                  class="icon-btn"
-                  data-action="play"
-                  aria-label="Play"
-                  title="Play"
-                >
-                  {{ icon("play") }}
-                </button>
-                <a
-                  data-action="download"
-                  class="icon-btn"
-                  href="/api/readings/{{ reading.id }}/audio?download=true"
-                  aria-label="Download"
-                  title="Download"
-                  download
-                >{{ icon("download") }}</a>
-                <button
-                  type="button"
-                  class="icon-btn btn-danger"
-                  data-action="delete"
-                  aria-label="Delete"
-                  title="Delete"
-                >
-                  {{ icon("delete") }}
-                </button>
+              <td class="actions-cell">
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    data-action="play"
+                    aria-label="Play"
+                    title="Play"
+                  >
+                    {{ icon("play") }}
+                  </button>
+                  <a
+                    data-action="download"
+                    class="icon-btn"
+                    href="/api/readings/{{ reading.id }}/audio?download=true"
+                    aria-label="Download"
+                    title="Download"
+                    download
+                  >{{ icon("download") }}</a>
+                  <button
+                    type="button"
+                    class="icon-btn btn-danger"
+                    data-action="delete"
+                    aria-label="Delete"
+                    title="Delete"
+                  >
+                    {{ icon("delete") }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr class="reading-text-row" data-text-for="{{ reading.id }}" hidden>
+              <td colspan="6">
+                <p data-field="text" class="reading-text">{{ reading.text }}</p>
               </td>
             </tr>
           {% endfor %}

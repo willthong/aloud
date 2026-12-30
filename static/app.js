@@ -760,6 +760,11 @@ function historyRows() {
   return table ? [...table.querySelectorAll("tr[data-reading-id]")] : [];
 }
 
+function removeHistoryRow(readingId) {
+  document.querySelector(`[data-reading-id="${readingId}"]`)?.remove();
+  document.querySelector(`[data-text-for="${readingId}"]`)?.remove();
+}
+
 function selectedHistoryIds() {
   return historyRows()
     .filter((row) => row.querySelector("[data-select-reading]")?.checked)
@@ -787,7 +792,7 @@ async function deleteReading(readingId, status) {
   if (!window.confirm("Delete this Reading? Its cost stays in the monthly total.")) return;
   try {
     await api(`/api/readings/${readingId}`, { method: "DELETE" });
-    document.querySelector(`[data-reading-id="${readingId}"]`)?.remove();
+    removeHistoryRow(readingId);
     const empty = byId("history-empty");
     if (empty) empty.hidden = historyRows().length > 0;
     syncHistorySelection();
@@ -816,7 +821,7 @@ async function deleteSelectedReadings(status) {
     for (const id of ids) {
       try {
         await api(`/api/readings/${id}`, { method: "DELETE" });
-        document.querySelector(`[data-reading-id="${id}"]`)?.remove();
+        removeHistoryRow(id);
         deleted += 1;
       } catch (error) {
         if (!firstError) firstError = error;
@@ -938,6 +943,18 @@ async function initHistoryPage() {
   table.addEventListener("change", (event) => {
     if (event.target.matches("[data-select-reading]")) syncHistorySelection();
   });
+  table.addEventListener(
+    "toggle",
+    (event) => {
+      const details = event.target;
+      if (!(details instanceof Element) || !details.matches("[data-reading-details]")) return;
+      const row = details.closest("tr[data-reading-id]");
+      const textRow = row?.nextElementSibling;
+      if (!textRow?.matches("tr[data-text-for]")) return;
+      textRow.hidden = !details.open;
+    },
+    true,
+  );
   byId("select-all-readings")?.addEventListener("change", (event) => {
     for (const box of table.querySelectorAll("[data-select-reading]")) {
       box.checked = event.target.checked;
