@@ -59,6 +59,7 @@ async def lifespan(_app: FastAPI):
     directory = data_dir()
     directory.mkdir(parents=True, exist_ok=True)
     apply_migrations(directory / "aloud.db", MIGRATIONS_DIR)
+    _backfill_missing_costs()
     yield
 
 
@@ -217,7 +218,43 @@ def record_cost_event(
         )
 
 
-COST_LOOKUP_RETRY_DELAYS = (1.0, 2.0, 4.0)
+COST_LOOKUP_RETRY_DELAYS = (1.0, 2.0, 4.0, 4.0, 8.0, 8.0)
+_background_tasks: set[asyncio.Task[None]] = set()
+
+
+def _track_background(coro: Any) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+async def _lookup_usage_with_retries(api_key: str, generation_id: str) -> GenerationUsage | None:
+    for delay in COST_LOOKUP_RETRY_DELAYS:
+        await asyncio.sleep(delay)
+        try:
+            return await OpenRouterClient(api_key).generation_usage(generation_id)
+        except OpenRouterAPIError as exc:
+            if exc.status_code != 404:
+                return None
+        except Exception:
+            return None
+    return None
+
+
+async def _cost_reading_with_retries(
+    reading_id: str, model: str, generation_id: str, api_key: str
+) -> None:
+    usage = await _lookup_usage_with_retries(api_key, generation_id)
+    if usage is None:
+        return
+    try:
+        record_cost_event(reading_id, model, generation_id, usage)
+    except Exception:
+        logger.exception(
+            "Could not record cost event for Reading %s generation %s.",
+            reading_id,
+            generation_id,
+        )
 
 
 async def cost_reading(
@@ -225,28 +262,43 @@ async def cost_reading(
 ) -> None:
     """Record the actual cost of a finished generation.
 
-    OpenRouter's generation usage becomes visible shortly after the audio
-    finishes, so a 404 is retried briefly. Other lookup failures leave the
-    reading costless; a cost event that cannot be written must surface.
+    OpenRouter's generation usage can take several seconds to become visible
+    (404 meanwhile). A 404 is retried in the background so it never delays the
+    completed audio, and the response eventually carries the Actual cost.
+    Other lookup failures leave the reading costless; a cost event that cannot
+    be written must surface.
     """
     if not generation_id:
         return
-    usage: GenerationUsage | None = None
-    delays = (0.0, *COST_LOOKUP_RETRY_DELAYS)
-    for index, delay in enumerate(delays):
-        if delay:
-            await asyncio.sleep(delay)
-        try:
-            usage = await OpenRouterClient(api_key).generation_usage(generation_id)
-            break
-        except OpenRouterAPIError as exc:
-            if exc.status_code == 404 and index < len(delays) - 1:
-                continue
-            return
-        except Exception:  # a failed lookup only leaves the reading costless
-            return
-    if usage is not None:
-        record_cost_event(reading_id, model, generation_id, usage)
+    try:
+        usage = await OpenRouterClient(api_key).generation_usage(generation_id)
+    except OpenRouterAPIError as exc:
+        if exc.status_code == 404:
+            _track_background(_cost_reading_with_retries(reading_id, model, generation_id, api_key))
+        return
+    except Exception:  # a failed lookup only leaves the reading costless
+        return
+    record_cost_event(reading_id, model, generation_id, usage)
+
+
+def _backfill_missing_costs() -> None:
+    """Retry costs for finished Readings whose first lookup arrived too early."""
+    api_key = get_config().get("key")
+    if not api_key:
+        return
+    with connect() as db:
+        rows = db.execute(
+            "SELECT r.id, r.model, r.generation_id FROM readings r "
+            "WHERE r.generation_id IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM cost_events c "
+            "WHERE c.reading_id = r.id AND c.generation_id = r.generation_id)"
+        ).fetchall()
+    for row in rows:
+        _track_background(
+            _cost_reading_with_retries(
+                str(row["id"]), str(row["model"]), str(row["generation_id"]), api_key
+            )
+        )
 
 
 def format_cost(value: float | None) -> str:

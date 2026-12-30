@@ -290,6 +290,8 @@ def test_a_failed_cost_write_is_logged_but_keeps_the_complete_reading(app, caplo
 
 
 def test_tts_usage_payload_is_parsed_and_a_transient_404_is_retried(app, monkeypatch):
+    import time
+
     app.save_config(key=API_KEY, model=MODEL_SLUG, voice=VOICE)
     app.upstream.generation_404_count = 1
     app.upstream.generation_usage_payload = {
@@ -303,8 +305,12 @@ def test_tts_usage_payload_is_parsed_and_a_transient_404_is_retried(app, monkeyp
     monkeypatch.setattr("aloud.app.asyncio.sleep", fake_sleep)
 
     response = app.generate(TEXT)
-
     assert response.status_code == 200
+
+    deadline = time.monotonic() + 2
+    while not app.cost_events() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
     assert sleeps == [1.0]
     assert len(app.upstream.generation_requests) == 2
     [event] = app.cost_events()
