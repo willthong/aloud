@@ -723,6 +723,7 @@ async function initGeneratePage() {
       const resumePlayback = !livePaused && !liveAudio.ended;
       stopLive();
       if (liveControls) liveControls.hidden = true;
+      setStatus(status, "");
       await mountPlayer(completedId, { initialTime: livePosition, autoPlay: resumePlayback });
     } catch (error) {
       stopLive();
