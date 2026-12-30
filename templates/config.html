@@ -78,23 +78,32 @@
         <div class="field">
           <label class="field-label" for="voice">VOICE</label>
           <div class="outlined-control">
+            <select id="voice" name="voice">
+              {% for voice in voices %}
+                <option value="{{ voice }}"{% if voice == config.voice %} selected{% endif %}>{{ voice }}</option>
+              {% endfor %}
+              {% if not voices %}
+                <option value="">model default</option>
+              {% endif %}
+            </select>
+            <span class="trailing-icon">{{ icon("chevron") }}</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="voice-custom">CUSTOM VOICE ID</label>
+          <div class="outlined-control">
             <input
-              id="voice"
-              name="voice"
-              list="voice-options"
-              value="{{ config.voice or '' }}"
-              placeholder="model default"
+              id="voice-custom"
+              name="voice-custom"
+              value="{% if config.voice and config.voice not in voices %}{{ config.voice }}{% endif %}"
+              placeholder="Leave empty to use the dropdown"
               autocomplete="off"
               spellcheck="false"
             />
-            <datalist id="voice-options">
-              {% for voice in voices %}
-                <option value="{{ voice }}"></option>
-              {% endfor %}
-            </datalist>
           </div>
           <span class="field-hint">
-            Pick a catalog voice or type any valid provider voice id.
+            Optional. Overrides the dropdown with any valid provider voice id.
           </span>
         </div>
       </div>

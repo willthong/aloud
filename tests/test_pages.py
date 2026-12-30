@@ -101,7 +101,8 @@ def test_config_page_serves_key_field_model_dropdown_and_estimate(client):
     assert _field(html, "key"), "Config page needs a key field"
     assert _field(html, "model"), "Config page needs a model dropdown"
     assert _field(html, "voice"), "Config page needs a voice picker"
-    assert 'list="voice-options"' in html, "voice picker must allow an unlisted voice id"
+    assert '<select id="voice"' in html, "catalog voices must stay a dropdown"
+    assert _field(html, "voice-custom"), "Config needs an optional custom voice field"
     # Native controls styled as Material 3, not inert custom elements.
     assert "<input" in html and 'id="key"' in html
     assert "<select" in html and 'id="model"' in html

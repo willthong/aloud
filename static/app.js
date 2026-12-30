@@ -215,8 +215,8 @@ async function initConfigPage() {
   const keyDirty = byId("key-dirty");
   const revealKey = document.querySelector("[data-reveal-key]");
   const modelSelect = byId("model");
-  const voiceInput = byId("voice");
-  const voiceOptions = byId("voice-options");
+  const voiceSelect = byId("voice");
+  const voiceCustom = byId("voice-custom");
   const status = byId("config-status");
   const keyChip = byId("key-chip");
   const keyChipText = byId("key-chip-text");
@@ -243,16 +243,27 @@ async function initConfigPage() {
   function fillVoices(slug, preferred = "") {
     const model = models.find((candidate) => candidate.slug === slug);
     const voices = model?.voices ?? [];
-    voiceOptions.replaceChildren();
-    for (const voice of voices) {
+    voiceSelect.replaceChildren();
+    if (voices.length === 0) {
       const option = document.createElement("option");
-      option.value = voice;
-      voiceOptions.append(option);
-    }
-    if (preferred && (voices.includes(preferred) || !voices.length)) {
-      voiceInput.value = preferred;
+      option.setAttribute("value", "");
+      option.textContent = "model default";
+      voiceSelect.append(option);
     } else {
-      voiceInput.value = voices[0] ?? "";
+      for (const voice of voices) {
+        const option = document.createElement("option");
+        option.value = voice;
+        option.textContent = voice;
+        voiceSelect.append(option);
+      }
+    }
+    if (preferred && !voices.includes(preferred)) {
+      voiceCustom.value = preferred;
+      voiceSelect.value = voices[0] ?? "";
+    } else if (preferred) {
+      voiceSelect.value = preferred;
+    } else {
+      voiceSelect.value = voices[0] ?? "";
     }
   }
 
@@ -280,7 +291,7 @@ async function initConfigPage() {
     const response = await api("/api/models");
     const payload = await response.json();
     models = Array.isArray(payload) ? payload : [];
-    fillVoices(modelSelect.value, voiceInput.value || form.dataset.voice || "");
+    fillVoices(modelSelect.value, voiceCustom.value || voiceSelect.value || form.dataset.voice || "");
     if (response.headers.get("X-Catalog-Error") === "true") {
       // Curated options are still usable; only the live catalog is stale.
       setStatus(status, "Model catalog unavailable — using saved model defaults.");
@@ -290,6 +301,7 @@ async function initConfigPage() {
   }
 
   modelSelect.addEventListener("change", () => {
+    voiceCustom.value = "";
     fillVoices(modelSelect.value);
   });
 
@@ -298,7 +310,10 @@ async function initConfigPage() {
     if (saving) return;
     saving = true;
     setStatus(status, "Saving…");
-    const payload = { model: modelSelect.value, voice: voiceInput.value.trim() };
+    const payload = {
+      model: modelSelect.value,
+      voice: voiceCustom.value.trim() || voiceSelect.value,
+    };
     const key = keyField.value.trim();
     if (key) payload.key = key;
     try {
