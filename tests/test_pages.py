@@ -34,19 +34,31 @@ CATALOG = {
         {
             "id": "speechify/simba-3.5",
             "name": "Speechify Simba 3.5",
-            "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+            "output_modalities": [
+                {
+                    "type": "speech",
+                    "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+                }
+            ],
         },
         {
             "id": "elevenlabs/eleven-v4",
             "name": "ElevenLabs Eleven v4",
-            "supported_parameters": {"voice": {"values": ["rachel", "adam"]}},
+            "output_modalities": [
+                {
+                    "type": "speech",
+                    "supported_parameters": {"voice": {"values": ["rachel", "adam"]}},
+                }
+            ],
         },
         {
             "id": "acme/quick-tts",
             "name": "Acme Quick TTS",
             "pricing": {"completion": 0.0002},
             "pricing_unit": "per-char",
-            "supported_parameters": {"voice": {"values": ["quick"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": ["quick"]}}}
+            ],
         },
     ]
 }
@@ -55,7 +67,10 @@ CATALOG = {
 def _openrouter(request: httpx.Request) -> httpx.Response:
     if request.url.host != "openrouter.ai":
         return httpx.Response(404, json={"error": {"message": "unexpected host"}})
-    if request.method == "GET" and request.url.path == "/api/v1/models":
+    if request.method == "GET" and request.url.path in (
+        "/api/v1/models",
+        "/api/v1/audio/speech/models",
+    ):
         return httpx.Response(200, json=CATALOG)
     return httpx.Response(404, json={"error": {"message": "not mocked"}})
 
@@ -277,7 +292,12 @@ def test_config_page_headlines_the_converted_per_minute_estimate(client, monkeyp
                     "name": "Speechify Simba 3.5",
                     "pricing_unit": "per-sec",
                     "pricing": {"completion": 0.001},
-                    "supported_parameters": {"voice": {"values": ["george"]}},
+                    "output_modalities": [
+                        {
+                            "type": "speech",
+                            "supported_parameters": {"voice": {"values": ["george"]}},
+                        }
+                    ],
                 }
             ]
         },

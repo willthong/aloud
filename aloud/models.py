@@ -106,11 +106,32 @@ def _catalog_pricing(catalog_model: dict[str, Any]) -> tuple[float, str] | None:
     return rate, unit
 
 
-def _voices(catalog_model: dict[str, Any]) -> list[str]:
-    parameters = catalog_model.get("supported_parameters") or {}
-    voice = parameters.get("voice") or {}
-    values = voice.get("values") or []
+def _voice_values(parameters: Any) -> list[str]:
+    if not isinstance(parameters, dict):
+        return []
+    voice = parameters.get("voice")
+    if not isinstance(voice, dict):
+        return []
+    values = voice.get("values")
+    if not isinstance(values, list):
+        return []
     return [str(value) for value in values]
+
+
+def _voices(catalog_model: dict[str, Any]) -> list[str]:
+    """Voice ids from the speech catalog's output modality, or the legacy shape."""
+    voices: list[str] = []
+    modalities = catalog_model.get("output_modalities")
+    if isinstance(modalities, list):
+        for modality in modalities:
+            if not isinstance(modality, dict) or modality.get("type") != "speech":
+                continue
+            for value in _voice_values(modality.get("supported_parameters")):
+                if value not in voices:
+                    voices.append(value)
+    if voices:
+        return voices
+    return _voice_values(catalog_model.get("supported_parameters"))
 
 
 def model_options(

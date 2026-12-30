@@ -51,7 +51,9 @@ CATALOG = {
         {
             "id": MODEL_SLUG,
             "name": "Speechify Simba 3.5",
-            "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}}}
+            ],
         }
     ]
 }
@@ -77,7 +79,10 @@ class _Upstream:
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
             return httpx.Response(404, json={"error": {"message": "unexpected host"}})
-        if request.method == "GET" and request.url.path == "/api/v1/models":
+        if request.method == "GET" and request.url.path in (
+            "/api/v1/models",
+            "/api/v1/audio/speech/models",
+        ):
             return httpx.Response(200, json=CATALOG)
         if request.method == "POST" and request.url.path == "/api/v1/audio/speech":
             self.speech_requests.append(json.loads(request.content))

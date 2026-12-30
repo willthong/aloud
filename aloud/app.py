@@ -379,6 +379,10 @@ async def create_reading(request: ReadingRequest) -> StreamingResponse:
             detail="No OpenRouter API key is configured. Add a key on the Config page.",
         )
 
+    voice = (request.voice or "").strip() or None
+    if voice != request.voice:
+        request = request.model_copy(update={"voice": voice})
+
     # Short Text keeps the pre-chunking single-request path exactly, including
     # no catalog round-trip: the chunk limit only matters once Text is long.
     chunks = [request.text]

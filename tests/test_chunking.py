@@ -86,7 +86,9 @@ CATALOG = {
         {
             "id": MODEL_SLUG,
             "name": "Speechify Simba 3.5",
-            "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}}}
+            ],
         }
     ]
 }
@@ -119,8 +121,12 @@ class _Upstream:
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
             return httpx.Response(404, json={"error": {"message": "unexpected host"}})
-        if request.method == "GET" and request.url.path == "/api/v1/models":
-            self.catalog_requests += 1
+        if request.method == "GET" and request.url.path in (
+            "/api/v1/models",
+            "/api/v1/audio/speech/models",
+        ):
+            if request.url.path == "/api/v1/audio/speech/models":
+                self.catalog_requests += 1
             return httpx.Response(200, json=self.catalog)
         if request.method == "POST" and request.url.path == "/api/v1/audio/speech":
             body = json.loads(request.content)
@@ -429,7 +435,12 @@ def test_the_models_catalog_text_input_limit_sets_the_chunk_budget(app):
                 "id": MODEL_SLUG,
                 "name": "Speechify Simba 3.5",
                 "input_modalities": [{"type": "text", "max_characters": 1_000}],
-                "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+                "output_modalities": [
+                    {
+                        "type": "speech",
+                        "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+                    }
+                ],
             }
         ]
     }
@@ -455,7 +466,12 @@ def test_only_the_text_entry_of_input_modalities_sets_the_limit(app):
                 # Neither a model-level limit nor an audio entry is a text limit.
                 "max_characters": 1_000,
                 "input_modalities": [{"type": "audio", "max_characters": 1_000}],
-                "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+                "output_modalities": [
+                    {
+                        "type": "speech",
+                        "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+                    }
+                ],
             }
         ]
     }

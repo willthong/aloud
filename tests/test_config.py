@@ -68,14 +68,19 @@ MODELS: list[_CuratedModel] = [
     },
 ]
 
-# The speech catalog as OpenRouter returns it: voice enums under
-# supported_parameters, and no pricing (forcing the SPEC-table fallback).
+# The speech catalog as OpenRouter returns it: voice enums under each speech
+# output modality, and no pricing (forcing the SPEC-table fallback).
 CATALOG = {
     "data": [
         {
             "id": model["slug"],
             "name": model["name"],
-            "supported_parameters": {"voice": {"values": model["voices"]}},
+            "output_modalities": [
+                {
+                    "type": "speech",
+                    "supported_parameters": {"voice": {"values": model["voices"]}},
+                }
+            ],
         }
         for model in MODELS
     ]
@@ -85,19 +90,25 @@ CATALOG = {
             "name": "Acme Quick TTS",
             "pricing_unit": "per-char",
             "pricing": {"completion": 0.0002},
-            "supported_parameters": {"voice": {"values": ["quick"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": ["quick"]}}}
+            ],
         },
         {
             "id": "acme/by-the-second",
             "name": "Acme By The Second",
             "pricing_unit": "per-sec",
             "pricing": {"completion": 0.00005},
-            "supported_parameters": {"voice": {"values": ["second"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": ["second"]}}}
+            ],
         },
         {
             "id": "acme/unpriced-tts",
             "name": "Acme Unpriced TTS",
-            "supported_parameters": {"voice": {"values": ["plain"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": ["plain"]}}}
+            ],
         },
     ]
 }
@@ -119,7 +130,10 @@ UPSTREAM = _Upstream()
 def _openrouter(request: httpx.Request) -> httpx.Response:
     if request.url.host != "openrouter.ai":
         return httpx.Response(404, json={"error": {"message": "unexpected host"}})
-    if request.method != "GET" or request.url.path != "/api/v1/models":
+    if request.method != "GET" or request.url.path not in (
+        "/api/v1/models",
+        "/api/v1/audio/speech/models",
+    ):
         return httpx.Response(404, json={"error": {"message": "not mocked"}})
 
     token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
@@ -374,7 +388,12 @@ def test_catalog_pricing_wins_over_the_curated_rate_and_unit(client):
                 "pricing_unit": "per-sec",
                 # For TTS the catalog carries the rate under "completion".
                 "pricing": {"completion": 0.001},
-                "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+                "output_modalities": [
+                    {
+                        "type": "speech",
+                        "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+                    }
+                ],
             }
         ]
     }
@@ -410,7 +429,12 @@ def test_the_catalog_rate_is_decoded_from_completion_then_prompt(
                 "id": "speechify/simba-3.5",
                 "name": "Speechify Simba 3.5",
                 "pricing": pricing,
-                "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+                "output_modalities": [
+                    {
+                        "type": "speech",
+                        "supported_parameters": {"voice": {"values": ["george", "oliver"]}},
+                    }
+                ],
             }
         ]
     }

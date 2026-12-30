@@ -45,7 +45,9 @@ CATALOG = {
         {
             "id": MODEL_SLUG,
             "name": "Speechify Simba 3.5",
-            "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}},
+            "output_modalities": [
+                {"type": "speech", "supported_parameters": {"voice": {"values": [VOICE, "oliver"]}}}
+            ],
         }
     ]
 }
@@ -61,7 +63,10 @@ class _Upstream:
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
             return httpx.Response(404, json={"error": {"message": "unexpected host"}})
-        if request.method == "GET" and request.url.path == "/api/v1/models":
+        if request.method == "GET" and request.url.path in (
+            "/api/v1/models",
+            "/api/v1/audio/speech/models",
+        ):
             return httpx.Response(200, json=CATALOG)
         if request.method == "POST" and request.url.path == "/api/v1/audio/speech":
             self.speech_requests.append(json.loads(request.content))
@@ -245,3 +250,15 @@ def test_without_a_voice_the_generation_omits_voice_upstream(app):
     rows = app.readings()
     assert len(rows) == 1
     assert rows[0]["voice"] is None
+
+
+def test_an_empty_voice_is_omitted_rather_than_sent_upstream(app):
+    app.save_config(key="sk-or-v1-test-key-abcd", voice="")
+
+    response = app.client.post(
+        "/api/readings", json={"text": TEXT, "model": MODEL_SLUG, "voice": ""}
+    )
+
+    assert response.status_code == 200
+    assert "voice" not in app.upstream.speech_requests[0]
+    assert app.readings()[0]["voice"] is None
