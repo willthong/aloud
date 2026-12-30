@@ -156,6 +156,7 @@ async function mountNavigablePlayer({
   status,
   readyMessage,
   autoPlay = false,
+  initialTime = 0,
 }) {
   if (!container) return;
   navigablePlayer?.destroy();
@@ -200,10 +201,21 @@ async function mountNavigablePlayer({
 
   // "Ready" only once the audio has actually loaded, so a missing or broken
   // file cannot show a ready label over an empty waveform.
-  player.on("ready", () => {
+  player.on("ready", async () => {
     if (navigablePlayer !== player) return;
     if (toggleButton) toggleButton.disabled = false;
     if (status && readyMessage) setStatus(status, readyMessage);
+    if (initialTime > 0) {
+      const duration = player.getDuration();
+      const limit =
+        Number.isFinite(duration) && duration > 0 ? Math.max(0, duration - 0.05) : initialTime;
+      try {
+        await player.setTime(Math.min(initialTime, limit));
+      } catch {
+        /* fall back to the start if seeking fails */
+      }
+    }
+    if (navigablePlayer !== player) return;
     if (autoPlay) player.play().catch(() => {});
   });
   player.on("error", () => {
@@ -403,7 +415,7 @@ async function initConfigPage() {
 
 /* Generate page */
 
-async function mountPlayer(readingId) {
+async function mountPlayer(readingId, { initialTime = 0, autoPlay = false } = {}) {
   const liveAudio = byId("live-audio");
   const liveState = byId("live-state");
   const liveControls = byId("live-controls");
@@ -422,6 +434,8 @@ async function mountPlayer(readingId) {
     toggleButton: byId("player-toggle"),
     downloadLink: byId("download"),
     status,
+    initialTime,
+    autoPlay,
   });
   byId("player-controls").hidden = false;
 }
@@ -703,9 +717,13 @@ async function initGeneratePage() {
       }
       if (streamError) throw streamError;
 
+      // Hand off from live playback in place: taking the live stream down must
+      // not cut off audio the user is still hearing or restart it from zero.
+      const livePosition = Number.isFinite(liveAudio.currentTime) ? liveAudio.currentTime : 0;
+      const resumePlayback = !livePaused && !liveAudio.ended;
       stopLive();
       if (liveControls) liveControls.hidden = true;
-      await mountPlayer(completedId);
+      await mountPlayer(completedId, { initialTime: livePosition, autoPlay: resumePlayback });
     } catch (error) {
       stopLive();
       liveAudio.hidden = true;
