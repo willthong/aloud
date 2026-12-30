@@ -49,17 +49,31 @@
                 </details>
               </td>
               <td class="row-actions">
-                <button type="button" class="btn btn-text" data-action="play">
-                  {{ icon("play") }} Play
+                <button
+                  type="button"
+                  class="icon-btn"
+                  data-action="play"
+                  aria-label="Play"
+                  title="Play"
+                >
+                  {{ icon("play") }}
                 </button>
                 <a
                   data-action="download"
-                  class="btn btn-text"
+                  class="icon-btn"
                   href="/api/readings/{{ reading.id }}/audio?download=true"
+                  aria-label="Download"
+                  title="Download"
                   download
-                >{{ icon("download") }} Download</a>
-                <button type="button" class="btn btn-text btn-danger" data-action="delete">
-                  {{ icon("delete") }} Delete
+                >{{ icon("download") }}</a>
+                <button
+                  type="button"
+                  class="icon-btn btn-danger"
+                  data-action="delete"
+                  aria-label="Delete"
+                  title="Delete"
+                >
+                  {{ icon("delete") }}
                 </button>
               </td>
             </tr>
@@ -77,13 +91,20 @@
         <span class="card-icon">{{ icon("voice") }}</span>
         <div>
           <h2 class="card-title">Navigable playback</h2>
-          <p class="supporting">Scrub the waveform, change speed, or download the MP3.</p>
         </div>
       </div>
       <div id="history-waveform" class="waveform" aria-label="Navigable playback"></div>
       <div class="actions-row">
-        <button id="history-play-toggle" type="button" class="btn btn-filled" disabled>
-          Play
+        <button
+          id="history-play-toggle"
+          type="button"
+          class="btn btn-filled icon-btn play-toggle"
+          aria-label="Play"
+          title="Play"
+          disabled
+        >
+          <span data-toggle-icon="play">{{ icon("play") }}</span>
+          <span data-toggle-icon="pause" hidden>{{ icon("pause") }}</span>
         </button>
         <label class="field inline">
           <span class="field-label">SPEED</span>
@@ -109,7 +130,6 @@
         <span class="card-icon">{{ icon("chart") }}</span>
         <div>
           <h2 class="card-title">Monthly cost</h2>
-          <p class="supporting">Actual cost per UTC calendar month.</p>
         </div>
       </div>
       <canvas id="cost-chart" height="180" aria-label="Monthly cost chart"></canvas>

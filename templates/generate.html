@@ -49,24 +49,40 @@
       </section>
     </form>
 
-    <section class="player-section card">
+    <section id="player-section" class="player-section card" hidden>
       <div class="card-header">
         <span class="card-icon">{{ icon("voice") }}</span>
         <div>
           <h2 class="card-title">Live playback</h2>
-          <p class="supporting">Audio starts as it streams; pause, resume or abort.</p>
         </div>
       </div>
       <audio id="live-audio" aria-label="Live playback" hidden></audio>
       <div id="live-controls" class="actions-row" hidden>
-        <button id="live-toggle" type="button" class="btn btn-tonal">Pause</button>
+        <button
+          id="live-toggle"
+          type="button"
+          class="btn btn-filled icon-btn play-toggle"
+          aria-label="Pause"
+          title="Pause"
+        >
+          <span data-toggle-icon="play" hidden>{{ icon("play") }}</span>
+          <span data-toggle-icon="pause">{{ icon("pause") }}</span>
+        </button>
         <button id="live-abort" type="button" class="btn btn-outlined">Abort</button>
       </div>
       <p id="live-state" class="status" hidden>Generating…</p>
       <div id="player" class="waveform" aria-label="Navigable playback"></div>
       <div id="player-controls" class="actions-row" hidden>
-        <button id="player-toggle" type="button" class="btn btn-filled" disabled>
-          Play
+        <button
+          id="player-toggle"
+          type="button"
+          class="btn btn-filled icon-btn play-toggle"
+          aria-label="Play"
+          title="Play"
+          disabled
+        >
+          <span data-toggle-icon="play">{{ icon("play") }}</span>
+          <span data-toggle-icon="pause" hidden>{{ icon("pause") }}</span>
         </button>
         <label class="field inline">
           <span class="field-label">SPEED</span>

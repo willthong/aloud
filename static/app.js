@@ -62,8 +62,18 @@ function reportThemeSaveFailure(error) {
 function syncThemeToggle(toggle, theme) {
   const dark = theme === "dark";
   toggle.setAttribute("aria-checked", dark ? "true" : "false");
-  const label = toggle.querySelector(".theme-switch-label");
-  if (label) label.textContent = dark ? "Dark" : "Light";
+  toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+}
+
+function syncIconToggle(toggle, playing, playLabel = "Play", pauseLabel = "Pause") {
+  if (!toggle) return;
+  const playIcon = toggle.querySelector('[data-toggle-icon="play"]');
+  const pauseIcon = toggle.querySelector('[data-toggle-icon="pause"]');
+  if (playIcon) playIcon.hidden = playing;
+  if (pauseIcon) pauseIcon.hidden = !playing;
+  const label = playing ? pauseLabel : playLabel;
+  toggle.setAttribute("aria-label", label);
+  toggle.setAttribute("title", label);
 }
 
 async function initTheme() {
@@ -176,8 +186,9 @@ async function mountNavigablePlayer({
   if (toggleButton) {
     toggleButton.disabled = true;
     const syncToggle = () => {
-      toggleButton.textContent = player.isPlaying() ? "Pause" : "Play";
+      syncIconToggle(toggleButton, player.isPlaying());
     };
+    syncToggle();
     toggleButton.onclick = (event) => {
       event.preventDefault();
       player.playPause().catch(() => {});
@@ -411,7 +422,6 @@ async function mountPlayer(readingId) {
     toggleButton: byId("player-toggle"),
     downloadLink: byId("download"),
     status,
-    readyMessage: "Ready — scrub the waveform, change speed, or download the MP3.",
   });
   byId("player-controls").hidden = false;
 }
@@ -449,7 +459,7 @@ async function initGeneratePage() {
   // Minimal live controls: pause/resume and abort, never seeking. The live
   // <audio> keeps its controls attribute off (GLOSSARY "Live playback").
   function refreshLiveToggle() {
-    if (liveToggle) liveToggle.textContent = livePaused ? "Resume" : "Pause";
+    syncIconToggle(liveToggle, !livePaused, "Resume", "Pause");
   }
 
   function toggleLivePlayback() {
@@ -623,6 +633,7 @@ async function initGeneratePage() {
       return;
     }
 
+    byId("player-section").hidden = false;
     generating = true;
     livePaused = false;
     refreshLiveToggle();
@@ -753,7 +764,6 @@ async function playReading(readingId, status) {
     toggleButton: byId("history-play-toggle"),
     downloadLink,
     status,
-    readyMessage: "Ready — scrub the waveform, change speed, or download the MP3.",
     autoPlay: true,
   });
   section?.scrollIntoView({ behavior: "smooth", block: "nearest" });

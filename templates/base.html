@@ -55,8 +55,11 @@
             aria-label="Dark theme"
             title="Toggle light and dark theme"
           >
-            <span class="switch-track"><span class="switch-thumb"></span></span>
-            <span class="theme-switch-label">{{ "Dark" if theme|default('light') == 'dark' else "Light" }}</span>
+            <span class="switch-track">
+              <span class="switch-icon switch-icon-light">{{ icon("light") }}</span>
+              <span class="switch-icon switch-icon-dark">{{ icon("dark") }}</span>
+              <span class="switch-thumb"></span>
+            </span>
           </button>
         </div>
       </aside>
