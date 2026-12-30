@@ -29,6 +29,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+from typing import Any
 
 import httpx
 import pytest
@@ -75,6 +76,8 @@ class _Upstream:
         self.speech_requests: list[dict[str, object]] = []
         self.generation_requests: list[httpx.Request] = []
         self.generation_failure: int | Exception | None = None
+        self.generation_usage_payload: dict[str, Any] = USAGE
+        self.generation_404_count = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "openrouter.ai":
@@ -93,6 +96,11 @@ class _Upstream:
             )
         if request.method == "GET" and request.url.path == "/api/v1/generation":
             self.generation_requests.append(request)
+            if self.generation_404_count > 0:
+                self.generation_404_count -= 1
+                return httpx.Response(
+                    404, json={"error": {"code": 404, "message": "Generation not found"}}
+                )
             if isinstance(self.generation_failure, Exception):
                 raise self.generation_failure
             if self.generation_failure is not None:
@@ -100,7 +108,7 @@ class _Upstream:
                     int(self.generation_failure),
                     json={"error": {"code": int(self.generation_failure), "message": "boom"}},
                 )
-            return httpx.Response(200, json=USAGE)
+            return httpx.Response(200, json=self.generation_usage_payload)
         return httpx.Response(404, json={"error": {"message": "not mocked"}})
 
 
@@ -279,3 +287,26 @@ def test_a_failed_cost_write_is_logged_but_keeps_the_complete_reading(app, caplo
     # The write failure is error-level and identifies the costless Reading.
     assert "cost" in caplog.text.lower()
     assert reading_id in caplog.text
+
+
+def test_tts_usage_payload_is_parsed_and_a_transient_404_is_retried(app, monkeypatch):
+    app.save_config(key=API_KEY, model=MODEL_SLUG, voice=VOICE)
+    app.upstream.generation_404_count = 1
+    app.upstream.generation_usage_payload = {
+        "data": {"id": GENERATION_ID, "total_cost": 0.000273, "usage": 0.000273}
+    }
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr("aloud.app.asyncio.sleep", fake_sleep)
+
+    response = app.generate(TEXT)
+
+    assert response.status_code == 200
+    assert sleeps == [1.0]
+    assert len(app.upstream.generation_requests) == 2
+    [event] = app.cost_events()
+    assert event["amount"] == 0.000273
+    assert event["chars"] == 0

@@ -134,17 +134,32 @@ class OpenRouterClient:
                 response = await client.get(
                     "/api/v1/generation", params={"id": generation_id}, headers=headers
                 )
-                response.raise_for_status()
             except httpx.HTTPError as exc:
                 raise OpenRouterError("OpenRouter usage lookup failed") from exc
 
-        usage = response.json().get("data")
+        if response.status_code != 200:
+            raise OpenRouterAPIError(response.status_code, _error_detail(response))
+
+        try:
+            usage = response.json().get("data")
+        except ValueError as exc:
+            raise OpenRouterError("OpenRouter returned an unexpected usage payload") from exc
         if not isinstance(usage, dict):
             raise OpenRouterError("OpenRouter returned an unexpected usage payload")
-        cost = usage.get("cost")
-        characters = usage.get("input_characters")
-        if not isinstance(cost, int | float) or not isinstance(characters, int):
+
+        # TTS generations report the billed amount as ``total_cost`` (with a
+        # numeric ``usage`` mirror); older/LLM-shaped payloads use ``cost``.
+        cost = usage.get("total_cost")
+        if not isinstance(cost, int | float) or isinstance(cost, bool):
+            cost = usage.get("cost")
+        if not isinstance(cost, int | float) or isinstance(cost, bool):
+            cost = usage.get("usage")
+        if not isinstance(cost, int | float) or isinstance(cost, bool):
             raise OpenRouterError("OpenRouter returned an unexpected usage payload")
+
+        characters = usage.get("input_characters")
+        if not isinstance(characters, int) or isinstance(characters, bool):
+            characters = 0
         return GenerationUsage(cost=float(cost), input_characters=characters)
 
     async def open_speech(self, *, model: str, text: str, voice: str | None = None) -> SpeechStream:

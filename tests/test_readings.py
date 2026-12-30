@@ -80,6 +80,18 @@ class _Upstream:
                 headers={"X-Generation-Id": GENERATION_ID, "Content-Type": "audio/mpeg"},
                 content=MP3_BYTES,
             )
+        if request.method == "GET" and request.url.path == "/api/v1/generation":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "id": GENERATION_ID,
+                        "total_cost": 0.000123,
+                        "usage": 0.000123,
+                        "input_characters": len(TEXT),
+                    }
+                },
+            )
         return httpx.Response(404, json={"error": {"message": "not mocked"}})
 
 

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import uuid
@@ -216,22 +217,36 @@ def record_cost_event(
         )
 
 
+COST_LOOKUP_RETRY_DELAYS = (1.0, 2.0, 4.0)
+
+
 async def cost_reading(
     reading_id: str, model: str, generation_id: str | None, api_key: str
 ) -> None:
     """Record the actual cost of a finished generation.
 
-    Only the OpenRouter lookup is contained: a failed lookup leaves the reading
-    costless, but a cost event that cannot be written must surface rather than
-    silently disappear.
+    OpenRouter's generation usage becomes visible shortly after the audio
+    finishes, so a 404 is retried briefly. Other lookup failures leave the
+    reading costless; a cost event that cannot be written must surface.
     """
     if not generation_id:
         return
-    try:
-        usage = await OpenRouterClient(api_key).generation_usage(generation_id)
-    except Exception:  # a failed lookup only leaves the reading costless
-        return
-    record_cost_event(reading_id, model, generation_id, usage)
+    usage: GenerationUsage | None = None
+    delays = (0.0, *COST_LOOKUP_RETRY_DELAYS)
+    for index, delay in enumerate(delays):
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            usage = await OpenRouterClient(api_key).generation_usage(generation_id)
+            break
+        except OpenRouterAPIError as exc:
+            if exc.status_code == 404 and index < len(delays) - 1:
+                continue
+            return
+        except Exception:  # a failed lookup only leaves the reading costless
+            return
+    if usage is not None:
+        record_cost_event(reading_id, model, generation_id, usage)
 
 
 def format_cost(value: float | None) -> str:
