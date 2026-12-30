@@ -23,10 +23,25 @@
       Every Reading, with actual cost from OpenRouter. Deleting a Reading keeps its Cost event.
     </p>
 
+    <div id="history-selection" class="history-selection" hidden>
+      <span id="selection-count" class="supporting"></span>
+      <button id="delete-selected" type="button" class="btn btn-outlined btn-danger">
+        {{ icon("delete") }} Delete selected
+      </button>
+    </div>
+
     <div class="table-wrap">
       <table class="readings-table">
         <thead>
           <tr>
+            <th scope="col" class="select-cell">
+              <input
+                id="select-all-readings"
+                type="checkbox"
+                aria-label="Select all readings"
+                {% if not readings %}disabled{% endif %}
+              />
+            </th>
             <th scope="col">Date</th>
             <th scope="col">Model</th>
             <th scope="col">Actual cost</th>
@@ -37,6 +52,13 @@
         <tbody id="readings">
           {% for reading in readings %}
             <tr class="reading-row" data-reading-id="{{ reading.id }}">
+              <td class="select-cell">
+                <input
+                  type="checkbox"
+                  data-select-reading
+                  aria-label="Select reading from {{ reading.created_at|format_datetime }}"
+                />
+              </td>
               <td data-field="date">
                 <time datetime="{{ reading.created_at }}">{{ reading.created_at|format_datetime }}</time>
               </td>

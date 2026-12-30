@@ -755,18 +755,89 @@ async function initGeneratePage() {
 
 let costChart = null;
 
+function historyRows() {
+  const table = byId("readings");
+  return table ? [...table.querySelectorAll("tr[data-reading-id]")] : [];
+}
+
+function selectedHistoryIds() {
+  return historyRows()
+    .filter((row) => row.querySelector("[data-select-reading]")?.checked)
+    .map((row) => row.dataset.readingId);
+}
+
+function syncHistorySelection() {
+  const table = byId("readings");
+  if (!table) return;
+  const boxes = [...table.querySelectorAll("[data-select-reading]")];
+  const selected = boxes.filter((box) => box.checked);
+  const selectAll = byId("select-all-readings");
+  if (selectAll) {
+    selectAll.disabled = boxes.length === 0;
+    selectAll.checked = boxes.length > 0 && selected.length === boxes.length;
+    selectAll.indeterminate = selected.length > 0 && selected.length < boxes.length;
+  }
+  const bar = byId("history-selection");
+  if (bar) bar.hidden = selected.length === 0;
+  const count = byId("selection-count");
+  if (count) count.textContent = `${selected.length} selected`;
+}
+
 async function deleteReading(readingId, status) {
   if (!window.confirm("Delete this Reading? Its cost stays in the monthly total.")) return;
   try {
     await api(`/api/readings/${readingId}`, { method: "DELETE" });
     document.querySelector(`[data-reading-id="${readingId}"]`)?.remove();
-    const table = byId("readings");
     const empty = byId("history-empty");
-    if (empty) empty.hidden = Boolean(table?.querySelector("tr"));
+    if (empty) empty.hidden = historyRows().length > 0;
+    syncHistorySelection();
     await loadChart();
     setStatus(status, "Reading deleted. Its Cost event was kept.");
   } catch (error) {
     setStatus(status, error.message, true);
+  }
+}
+
+async function deleteSelectedReadings(status) {
+  const ids = selectedHistoryIds();
+  if (ids.length === 0) return;
+  const noun = ids.length === 1 ? "Reading" : "Readings";
+  const possessive = ids.length === 1 ? "Its cost stays" : "Their costs stay";
+  const confirmed = window.confirm(
+    `Delete ${ids.length} selected ${noun}? ${possessive} in the monthly total.`,
+  );
+  if (!confirmed) return;
+
+  const button = byId("delete-selected");
+  if (button) button.disabled = true;
+  let deleted = 0;
+  let firstError = null;
+  try {
+    for (const id of ids) {
+      try {
+        await api(`/api/readings/${id}`, { method: "DELETE" });
+        document.querySelector(`[data-reading-id="${id}"]`)?.remove();
+        deleted += 1;
+      } catch (error) {
+        if (!firstError) firstError = error;
+      }
+    }
+    if (deleted > 0) {
+      const empty = byId("history-empty");
+      if (empty) empty.hidden = historyRows().length > 0;
+      await loadChart();
+    }
+  } finally {
+    if (button) button.disabled = false;
+    syncHistorySelection();
+  }
+
+  if (firstError) {
+    setStatus(status, `Deleted ${deleted} of ${ids.length} Readings — ${firstError.message}`, true);
+  } else if (ids.length === 1) {
+    setStatus(status, "Reading deleted. Its Cost event was kept.");
+  } else {
+    setStatus(status, "Readings deleted. Their Cost events were kept.");
   }
 }
 
@@ -864,6 +935,20 @@ async function initHistoryPage() {
     if (action.dataset.action === "play") playReading(readingId, status);
     if (action.dataset.action === "delete") deleteReading(readingId, status);
   });
+  table.addEventListener("change", (event) => {
+    if (event.target.matches("[data-select-reading]")) syncHistorySelection();
+  });
+  byId("select-all-readings")?.addEventListener("change", (event) => {
+    for (const box of table.querySelectorAll("[data-select-reading]")) {
+      box.checked = event.target.checked;
+    }
+    syncHistorySelection();
+  });
+  byId("delete-selected")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    deleteSelectedReadings(status);
+  });
+  syncHistorySelection();
 
   await loadChart();
 }

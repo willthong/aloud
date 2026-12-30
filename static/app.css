@@ -788,6 +788,13 @@ code {
 }
 
 /* ---------- History table ---------- */
+.history-selection {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .table-wrap {
   overflow-x: auto;
   border-radius: var(--md-sys-shape-corner-lg);
@@ -811,6 +818,21 @@ code {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.4px;
+}
+.readings-table th.select-cell,
+.readings-table td.select-cell {
+  width: 44px;
+  padding-left: 8px;
+  padding-right: 8px;
+  text-align: center;
+}
+.readings-table .select-cell input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--md-sys-color-primary);
+  cursor: pointer;
+  vertical-align: middle;
 }
 .readings-table tr:last-child td {
   border-bottom: none;
