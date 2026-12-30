@@ -28,7 +28,7 @@ Open <http://localhost:8000>. Your OpenRouter key, the SQLite database and all a
 
 Enter your OpenRouter API key, pick a TTS model, then a voice for that model (voices are model-specific, e.g. `george` for Eleven v4).
 
-Each model shows a **per-minute estimate** — its per-character rate × 1,000 chars/min. It is an estimate for choosing a model, nothing more; the amount you're actually charged per reading is shown separately once OpenRouter reports usage.
+Each model shows a **per-minute estimate** — its per-character rate × 1,000 chars/min, or its per-second rate × 60. It is an estimate for choosing a model, nothing more; the amount you're actually charged per reading is shown separately once OpenRouter reports usage.
 
 Default models, chosen for a price/performance spread:
 
@@ -39,16 +39,21 @@ Default models, chosen for a price/performance spread:
 | `qwen/qwen-audio-3.1-tts-plus` | ~$0.030 |
 | `elevenlabs/eleven-v4` | ~$0.080 |
 
-You can also add a **custom model** by entering its id and your own per-character rate.
+You can also add a **custom model** by entering its id and your own per-character or per-second rate.
 
 ## Features
 
 - **Live playback** — audio plays while generation streams.
+- **Chunked TTS streaming** — Text over 2,000 characters is split into sentence-aware chunks up to the model's catalog input limit (or 2,000), then streamed into one Reading. Each chunk is its own Generation; the Reading's summed Actual cost is built from those per-chunk Generations. Cost events are immutable, so they survive both a user's delete and an aborted later chunk.
 - **Navigable playback** — waveform, scrubbing and speed control once the file is complete.
 - **Actual cost** — the real spend per Reading, pulled from OpenRouter after generation; never a guess. Nothing is shown until it's fetched.
 - **History** — a table of past Readings with expandable text, play, download and delete.
 - **Delete keeps costs** — deleting a Reading removes its text and audio but leaves its cost event, so the monthly graph stays accurate.
 - **Monthly cost graph** — total spend per UTC calendar month (Chart.js).
+
+## Known limitations
+
+- **Seams in chunked audio (v1)** — a very long Text is generated as multiple MP3 segments and the app concatenates them into one file. Brief audible seams or ID3 artifacts can occur where those segments meet. The splitter reduces the risk by preferring paragraph and sentence boundaries, but playback is not gapless.
 
 ## Architecture
 

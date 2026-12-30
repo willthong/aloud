@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme|default('light') }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Aloud{% endblock %}</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <script
+      type="module"
+      src="https://cdn.jsdelivr.net/npm/@material/web@2.4.0/all.js"
+    ></script>
+    <script defer src="/static/app.js"></script>
+    {% block head %}{% endblock %}
+  </head>
+  <body data-page="{% block page %}{% endblock %}">
+    <header class="app-header">
+      <nav class="app-nav" aria-label="Main">
+        <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Config</a>
+        <a href="/generate" {% if request.url.path == '/generate' %}aria-current="page"{% endif %}>Generate</a>
+        <a href="/history" {% if request.url.path == '/history' %}aria-current="page"{% endif %}>History</a>
+      </nav>
+      <div class="app-header-actions">
+        <span id="app-status" class="status" role="status" aria-live="polite"></span>
+        <md-switch
+          id="theme-toggle"
+          {% if theme|default('light') == 'dark' %}selected{% endif %}
+          aria-label="Toggle light and dark theme"
+        ></md-switch>
+      </div>
+    </header>
+    <main class="app-main">
+      {% block content %}{% endblock %}
+    </main>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

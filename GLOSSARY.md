@@ -9,7 +9,7 @@ The atomic unit of the app — one piece of text turned into speech, with its au
 _Avoid_: Transcript, recording, clip, generation, job
 
 **Generation**:
-A single text-to-speech request sent to OpenRouter, identified by its generation id. One Reading is backed by one Generation today; when chunking lands (v2) a Reading will be backed by many.
+A single text-to-speech request sent to OpenRouter, identified by its generation id. A Reading is backed by one or more Generations — one per chunk when its Text is chunked — and their Actual costs sum to the Reading's cost.
 _Avoid_: Request, call, job
 
 **Text**:
@@ -27,7 +27,7 @@ The only cost the app shows for a Reading. Never computed or guessed; always sou
 _Avoid_: Final cost, billed cost, price
 
 **Per-minute estimate**:
-A display-only figure shown in Config for choosing a model: the model's per-character rate × 1,000 characters per minute. Labelled an estimate at every appearance; never persisted, never used for accounting.
+A display-only figure shown in Config for choosing a model: the model's per-character rate × 1,000 characters per minute, or its per-second rate × 60 seconds per minute. Labelled an estimate at every appearance; never persisted, never used for accounting.
 _Avoid_: Predicted cost, quote, price-per-minute (unqualified)
 
 ## Playback
@@ -59,7 +59,7 @@ A text-to-speech model from the OpenRouter speech catalog, identified by its slu
 _Avoid_: Voice model, engine, voice (when the model is meant)
 
 **Custom model**:
-A model the user added manually: an OpenRouter model id plus a user-supplied per-character rate, because it isn't in the catalog.
+A model the user added manually: an OpenRouter model id plus a user-supplied rate, per character or per second, because it isn't in the catalog.
 _Avoid_: BYOK model, third-party model
 
 **Voice**:

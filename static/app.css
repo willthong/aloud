@@ -1,0 +1,305 @@
+:root {
+  color-scheme: light;
+  --bg: #fdfbff;
+  --surface: #ffffff;
+  --text: #1b1b1f;
+  --muted: #5f5e64;
+  --outline: #c8c5d0;
+  --accent: #4a5c92;
+  --accent-text: #ffffff;
+  --danger: #ba1a1a;
+  --wave: #d6d3e0;
+  --wave-progress: #4a5c92;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131316;
+  --surface: #1d1b20;
+  --text: #e6e1e9;
+  --muted: #a9a5b0;
+  --outline: #47444f;
+  --accent: #b9c3ff;
+  --accent-text: #1b2559;
+  --danger: #ffb4ab;
+  --wave: #3b3842;
+  --wave-progress: #b9c3ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Author-level display rules (.actions, .download, ...) otherwise beat the
+   hidden attribute, so keep hidden state authoritative everywhere. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--outline);
+}
+
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.app-header-actions .status {
+  font-size: 0.85rem;
+}
+
+.app-nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.app-nav a {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-nav a[aria-current="page"] {
+  color: var(--accent);
+}
+
+.app-main {
+  width: min(960px, 100% - 2rem);
+  margin: 2rem auto 4rem;
+}
+
+h1 {
+  font-weight: 500;
+  margin: 0 0 0.5rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.stack {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.field > span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--outline);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  min-height: 12rem;
+  resize: vertical;
+}
+
+.field.inline select {
+  width: auto;
+}
+
+md-outlined-text-field,
+md-outlined-select {
+  width: 100%;
+}
+
+.field.inline md-outlined-text-field,
+.field.inline md-outlined-select {
+  width: auto;
+  min-width: 12rem;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.status {
+  color: var(--muted);
+}
+
+.status.error {
+  color: var(--danger);
+}
+
+.player-section {
+  margin-top: 2rem;
+}
+
+#live-audio {
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+.waveform {
+  min-height: 80px;
+  padding: 0.75rem;
+  border: 1px solid var(--outline);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.waveform:empty {
+  display: none;
+}
+
+.download {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border-radius: 1.25rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.readings-table {
+  width: 100%;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+
+.readings-table th,
+.readings-table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--outline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.readings-table th {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.reading-text {
+  white-space: pre-wrap;
+  max-width: 40ch;
+}
+
+details summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.row-actions button,
+.row-actions a {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--outline);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+}
+
+.row-actions button:hover,
+.row-actions a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#history-player {
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.chart-section {
+  margin-top: 3rem;
+}
+
+#cost-chart {
+  width: 100%;
+  max-height: 320px;
+}
+
+.custom-models {
+  margin-top: 2.5rem;
+}
+
+.custom-model-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.custom-model-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--outline);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.custom-model-list button {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--outline);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--danger);
+  cursor: pointer;
+  font: inherit;
+}

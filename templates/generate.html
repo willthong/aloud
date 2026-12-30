@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Generate · Aloud{% endblock %}
+{% block page %}generate{% endblock %}
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7.8.11/dist/wavesurfer.min.js"></script>
+{% endblock %}
+{% block content %}
+  <h1>Generate</h1>
+  <p class="muted">
+    Paste your Text and it starts playing while OpenRouter is still generating.
+  </p>
+
+  <form
+    id="generate-form"
+    class="stack"
+    data-model="{{ config.model or '' }}"
+    data-voice="{{ config.voice or '' }}"
+  >
+    <label class="field">
+      <span>Text</span>
+      <textarea
+        id="text"
+        name="text"
+        rows="12"
+        placeholder="Paste the text you want read aloud…"
+      ></textarea>
+    </label>
+    <div class="actions">
+      <md-filled-button id="generate-button" type="submit">Generate</md-filled-button>
+      <span id="generate-status" class="status" role="status"></span>
+    </div>
+  </form>
+
+  <section class="player-section">
+    <h2>Live playback</h2>
+    <audio id="live-audio" aria-label="Live playback" hidden></audio>
+    <div id="live-controls" class="actions" hidden>
+      <md-filled-tonal-button id="live-toggle" type="button">Pause</md-filled-tonal-button>
+      <md-outlined-button id="live-abort" type="button">Abort</md-outlined-button>
+    </div>
+    <p id="live-state" class="muted" hidden>Generating…</p>
+    <div id="player" class="waveform" aria-label="Navigable playback"></div>
+    <div id="player-controls" class="actions" hidden>
+      <label class="field inline">
+        <span>Speed</span>
+        <select id="speed">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </label>
+      <a id="download" class="download" href="#" download>Download MP3</a>
+    </div>
+  </section>
+{% endblock %}

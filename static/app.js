@@ -1,0 +1,764 @@
+/* Aloud — small vanilla helpers for the three pages. No build step. */
+
+const byId = (id) => document.getElementById(id);
+
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+
+function formatEstimate(value) {
+  return `~$${Number(value).toFixed(3)}/min (estimate)`;
+}
+
+function setStatus(element, message, isError = false) {
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle("error", isError);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === "string") message = body.detail;
+      else if (body.detail) message = JSON.stringify(body.detail);
+    } catch {
+      /* non-JSON error body */
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return response;
+}
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+}
+
+let themeStatusTimer = null;
+
+function reportThemeSaveFailure(error) {
+  console.warn("Theme preference was not saved:", error);
+  const element = byId("app-status");
+  if (!element) return;
+  setStatus(element, `Theme not saved — ${error.message}`, true);
+  clearTimeout(themeStatusTimer);
+  themeStatusTimer = setTimeout(() => setStatus(element, ""), 6000);
+}
+
+async function initTheme() {
+  try {
+    const config = await api("/api/config").then((response) => response.json());
+    if (config.theme) applyTheme(config.theme);
+  } catch {
+    /* keep the server-rendered theme */
+  }
+
+  const toggle = byId("theme-toggle");
+  if (toggle) {
+    // md-switch: reflect the server-rendered theme through its attribute so
+    // the control is correct even before the Material bundle upgrades it.
+    if (document.documentElement.dataset.theme === "dark") {
+      toggle.setAttribute("selected", "");
+    } else {
+      toggle.removeAttribute("selected");
+    }
+    toggle.addEventListener("change", async () => {
+      const previous = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const next = toggle.selected ? "dark" : "light";
+      const appStatus = byId("app-status");
+      applyTheme(next);
+      try {
+        await api("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme: next }),
+        });
+        clearTimeout(themeStatusTimer);
+        if (appStatus) setStatus(appStatus, "");
+      } catch (error) {
+        // Revert the optimistic switch and report the failure on any page.
+        applyTheme(previous);
+        toggle.selected = previous === "dark";
+        if (previous === "dark") toggle.setAttribute("selected", "");
+        else toggle.removeAttribute("selected");
+        reportThemeSaveFailure(error);
+      }
+    });
+  }
+}
+
+/* Shared navigable playback */
+
+let navigablePlayer = null;
+
+function waitForWaveSurfer() {
+  return new Promise((resolve) => {
+    if (window.WaveSurfer) {
+      resolve(window.WaveSurfer);
+      return;
+    }
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (window.WaveSurfer || Date.now() - started > 10000) {
+        clearInterval(timer);
+        resolve(window.WaveSurfer ?? null);
+      }
+    }, 50);
+  });
+}
+
+function renderPlayerUnavailable(container, status, downloadLink, audioUrl) {
+  // Navigable playback must never fall back to a seekable bare <audio>:
+  // an explicit, non-seekable error state is the honest degradation.
+  if (downloadLink) downloadLink.href = `${audioUrl}?download=true`;
+  const message = document.createElement("p");
+  message.className = "status error";
+  message.textContent = "Player unavailable";
+  container.replaceChildren(message);
+  setStatus(status, "Player unavailable — download the MP3 instead.", true);
+}
+
+async function mountNavigablePlayer({
+  container,
+  audioUrl,
+  speedSelect,
+  downloadLink,
+  status,
+  readyMessage,
+  autoPlay = false,
+}) {
+  if (!container) return;
+  navigablePlayer?.destroy();
+  navigablePlayer = null;
+  container.replaceChildren();
+  if (downloadLink) downloadLink.href = `${audioUrl}?download=true`;
+
+  const WaveSurfer = await waitForWaveSurfer();
+  if (!WaveSurfer) {
+    renderPlayerUnavailable(container, status, downloadLink, audioUrl);
+    return;
+  }
+
+  const player = WaveSurfer.create({
+    container,
+    height: 80,
+    normalize: true,
+    waveColor: cssVar("--wave"),
+    progressColor: cssVar("--wave-progress"),
+    url: audioUrl,
+  });
+  navigablePlayer = player;
+  if (speedSelect) {
+    player.setPlaybackRate(Number(speedSelect.value || 1));
+    speedSelect.onchange = () => player.setPlaybackRate(Number(speedSelect.value));
+  }
+
+  // "Ready" only once the audio has actually loaded, so a missing or broken
+  // file cannot show a ready label over an empty waveform.
+  player.on("ready", () => {
+    if (navigablePlayer !== player) return;
+    if (status && readyMessage) setStatus(status, readyMessage);
+    if (autoPlay) player.play().catch(() => {});
+  });
+  player.on("error", () => {
+    if (navigablePlayer !== player) return;
+    navigablePlayer = null;
+    player.destroy();
+    renderPlayerUnavailable(container, status, downloadLink, audioUrl);
+  });
+}
+
+/* Config page: the form is server-rendered; JS saves and refreshes labels. */
+
+async function initConfigPage() {
+  const form = byId("config-form");
+  if (!form) return;
+
+  const keyField = byId("key");
+  const modelSelect = byId("model");
+  const voiceSelect = byId("voice");
+  const estimate = byId("model-estimate");
+  const unitNote = byId("model-unit-note");
+  const status = byId("config-status");
+  let models = [];
+
+  function fillVoices(slug, preferred = "") {
+    const model = models.find((candidate) => candidate.slug === slug);
+    const voices = model?.voices ?? [];
+    voiceSelect.replaceChildren();
+    if (voices.length === 0) {
+      const option = document.createElement("md-select-option");
+      option.setAttribute("value", "");
+      option.textContent = "model default";
+      voiceSelect.append(option);
+      return;
+    }
+    for (const voice of voices) {
+      const option = document.createElement("md-select-option");
+      option.setAttribute("value", voice);
+      option.textContent = voice;
+      voiceSelect.append(option);
+    }
+    voiceSelect.value = voices.includes(preferred) ? preferred : voices[0];
+  }
+
+  function refreshEstimate() {
+    const model = models.find((candidate) => candidate.slug === modelSelect.value);
+    if (estimate) estimate.textContent = model ? formatEstimate(model.price_per_min_estimate) : "";
+    if (unitNote) {
+      unitNote.textContent = model ? `Rate unit: ${model.pricing_unit}` : "";
+    }
+  }
+
+  try {
+    const response = await api("/api/models");
+    const payload = await response.json();
+    models = Array.isArray(payload) ? payload : [];
+    refreshEstimate();
+    if (response.headers.get("X-Catalog-Error") === "true") {
+      // Curated options are still usable; only the live catalog is stale.
+      setStatus(status, "Model catalog unavailable — using saved model defaults.");
+    }
+  } catch (error) {
+    setStatus(status, `Could not load models: ${error.message}`, true);
+  }
+
+  modelSelect.addEventListener("change", () => {
+    fillVoices(modelSelect.value);
+    refreshEstimate();
+  });
+
+  let saving = false;
+  async function save() {
+    if (saving) return;
+    saving = true;
+    setStatus(status, "Saving…");
+    const payload = { model: modelSelect.value, voice: voiceSelect.value };
+    const key = keyField.value.trim();
+    if (key) payload.key = key;
+    try {
+      const saved = await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).then((response) => response.json());
+      keyField.value = saved.masked_key || "";
+      setStatus(status, "Saved.");
+    } catch (error) {
+      setStatus(status, error.message, true);
+    } finally {
+      saving = false;
+    }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    save();
+  });
+  byId("config-save")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    save();
+  });
+
+  /* Custom models are stored as a list; add/remove sends the whole list. */
+
+  const customForm = byId("custom-model-form");
+  const customStatus = byId("custom-model-status");
+
+  function currentCustomModels() {
+    return [...document.querySelectorAll("[data-remove-custom-model]")].map((button) => ({
+      id: button.dataset.removeCustomModel,
+      rate: Number(button.dataset.rate),
+      unit: button.dataset.unit,
+    }));
+  }
+
+  async function saveCustomModels(customModels, message) {
+    try {
+      await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ custom_models: customModels }),
+      });
+      setStatus(customStatus, message);
+      // The model dropdown and the custom-model list are server-rendered.
+      window.location.reload();
+    } catch (error) {
+      setStatus(customStatus, error.message, true);
+    }
+  }
+
+  customForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const id = byId("custom-model-id").value.trim();
+    const rate = Number(byId("custom-model-rate").value);
+    const unit = byId("custom-model-unit").value;
+    if (!id) {
+      setStatus(customStatus, "Enter the model id first.", true);
+      return;
+    }
+    if (!Number.isFinite(rate) || rate < 0) {
+      setStatus(customStatus, "Enter a non-negative rate.", true);
+      return;
+    }
+    const customModels = currentCustomModels().filter((model) => model.id !== id);
+    customModels.push({ id, rate, unit });
+    saveCustomModels(customModels, "Custom model saved.");
+  });
+
+  for (const button of document.querySelectorAll("[data-remove-custom-model]")) {
+    button.addEventListener("click", () => {
+      const id = button.dataset.removeCustomModel;
+      const customModels = currentCustomModels().filter((model) => model.id !== id);
+      saveCustomModels(customModels, "Custom model removed.");
+    });
+  }
+}
+
+/* Generate page */
+
+async function mountPlayer(readingId) {
+  const liveAudio = byId("live-audio");
+  const liveState = byId("live-state");
+  const liveControls = byId("live-controls");
+  const status = byId("generate-status");
+  const audioUrl = `/api/readings/${readingId}/audio`;
+
+  liveAudio.pause();
+  liveAudio.hidden = true;
+  if (liveState) liveState.hidden = true;
+  if (liveControls) liveControls.hidden = true;
+
+  await mountNavigablePlayer({
+    container: byId("player"),
+    audioUrl,
+    speedSelect: byId("speed"),
+    downloadLink: byId("download"),
+    status,
+    readyMessage: "Ready — scrub the waveform, change speed, or download the MP3.",
+  });
+  byId("player-controls").hidden = false;
+}
+
+async function initGeneratePage() {
+  const form = byId("generate-form");
+  if (!form) return;
+
+  const textarea = byId("text");
+  const status = byId("generate-status");
+  const liveAudio = byId("live-audio");
+  const liveState = byId("live-state");
+  const liveControls = byId("live-controls");
+  const liveToggle = byId("live-toggle");
+  const liveAbort = byId("live-abort");
+  const player = byId("player");
+  const controls = byId("player-controls");
+  let generating = false;
+  let liveUrl = null;
+  let liveStream = null;
+  let abortController = null;
+  let livePaused = false;
+
+  function stopLive() {
+    liveStream?.destroy();
+    liveStream = null;
+    liveAudio.pause();
+    liveAudio.removeAttribute("src");
+    if (liveUrl) {
+      URL.revokeObjectURL(liveUrl);
+      liveUrl = null;
+    }
+  }
+
+  // Minimal live controls: pause/resume and abort, never seeking. The live
+  // <audio> keeps its controls attribute off (GLOSSARY "Live playback").
+  function refreshLiveToggle() {
+    if (liveToggle) liveToggle.textContent = livePaused ? "Resume" : "Pause";
+  }
+
+  function toggleLivePlayback() {
+    livePaused = !livePaused;
+    if (livePaused) {
+      liveAudio.pause();
+    } else if (liveAudio.src) {
+      liveAudio.play().catch(() => {});
+    }
+    refreshLiveToggle();
+  }
+
+  liveToggle?.addEventListener("click", (event) => {
+    event.preventDefault();
+    toggleLivePlayback();
+  });
+  liveAbort?.addEventListener("click", (event) => {
+    event.preventDefault();
+    abortController?.abort();
+  });
+  liveAudio.addEventListener("pause", refreshLiveToggle);
+  liveAudio.addEventListener("play", refreshLiveToggle);
+
+  // Preferred live playback: one MediaSource whose buffer grows with the
+  // response, so the audio keeps playing without restarting.
+  function createMediaSourceLive() {
+    if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported("audio/mpeg")) {
+      return null;
+    }
+    const mediaSource = new MediaSource();
+    liveUrl = URL.createObjectURL(mediaSource);
+    liveAudio.src = liveUrl;
+    const queue = [];
+    let sourceBuffer = null;
+    let ended = false;
+    let started = false;
+
+    function pump() {
+      if (sourceBuffer && !sourceBuffer.updating && queue.length > 0) {
+        const bytes = queue[0];
+        try {
+          sourceBuffer.appendBuffer(bytes);
+          queue.shift();
+        } catch (error) {
+          // Keep a full buffer queued for a later retry; drop a segment the
+          // browser cannot parse rather than wedging playback.
+          if (error.name === "QuotaExceededError") setTimeout(pump, 100);
+          else queue.shift();
+          return;
+        }
+        if (!started) {
+          started = true;
+          if (!livePaused) liveAudio.play().catch(() => {});
+        }
+      }
+      if (ended && queue.length === 0 && mediaSource.readyState === "open") {
+        ended = false;
+        mediaSource.endOfStream();
+      }
+    }
+
+    mediaSource.addEventListener(
+      "sourceopen",
+      () => {
+        try {
+          sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+        } catch {
+          return;
+        }
+        try {
+          sourceBuffer.mode = "sequence";
+        } catch {
+          /* the buffer's default mode is usable */
+        }
+        sourceBuffer.addEventListener("updateend", pump);
+        pump();
+      },
+      { once: true },
+    );
+
+    return {
+      push(value) {
+        queue.push(value instanceof ArrayBuffer ? value : value.slice().buffer);
+        pump();
+      },
+      finish() {
+        ended = true;
+        pump();
+      },
+      destroy() {
+        ended = true;
+        queue.length = 0;
+      },
+    };
+  }
+
+  // Fallback for browsers without MediaSource mp3: refresh the growing blob,
+  // but resume at the position already reached rather than starting over.
+  function createBlobLive() {
+    const chunks = [];
+    let started = false;
+    let lastRefresh = 0;
+
+    function refresh() {
+      const shouldPlay = !started || !liveAudio.paused;
+      const resumeAt = started ? liveAudio.currentTime : 0;
+      started = true;
+      const blob = new Blob(chunks, { type: "audio/mpeg" });
+      const url = URL.createObjectURL(blob);
+      const previousUrl = liveUrl;
+      liveUrl = url;
+      liveAudio.onloadedmetadata = () => {
+        if (resumeAt > 0) {
+          const limit = Number.isFinite(liveAudio.duration)
+            ? Math.max(0, liveAudio.duration - 0.05)
+            : resumeAt;
+          liveAudio.currentTime = Math.min(resumeAt, limit);
+        }
+        if (shouldPlay && !livePaused) liveAudio.play().catch(() => {});
+      };
+      liveAudio.src = url;
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+    }
+
+    return {
+      push(value) {
+        chunks.push(value);
+        const now = performance.now();
+        if (!started || now - lastRefresh > 600) {
+          lastRefresh = now;
+          refresh();
+        }
+      },
+      finish() {
+        if (chunks.length > 0) refresh();
+      },
+      destroy() {
+        chunks.length = 0;
+      },
+    };
+  }
+
+  function startLive() {
+    stopLive();
+    liveAudio.hidden = false;
+    if (liveState) liveState.hidden = false;
+    liveStream = createMediaSourceLive() ?? createBlobLive();
+  }
+
+  async function generate() {
+    if (generating) return;
+    const text = textarea.value.trim();
+    if (!text) {
+      setStatus(status, "Paste some Text first.", true);
+      return;
+    }
+
+    let model = form.dataset.model;
+    let voice = form.dataset.voice;
+    if (!model) {
+      try {
+        const config = await api("/api/config").then((response) => response.json());
+        model = config.model;
+        voice = config.voice;
+      } catch {
+        /* the error below explains the missing model */
+      }
+    }
+    if (!model) {
+      setStatus(status, "Choose a model on the Config page first.", true);
+      return;
+    }
+
+    generating = true;
+    livePaused = false;
+    refreshLiveToggle();
+    if (liveControls) liveControls.hidden = false;
+    abortController = new AbortController();
+    setStatus(status, "Generating…");
+    navigablePlayer?.destroy();
+    navigablePlayer = null;
+    player.replaceChildren();
+    controls.hidden = true;
+
+    try {
+      const response = await fetch("/api/readings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, model, voice: voice || null }),
+        signal: abortController.signal,
+      });
+      if (!response.ok) {
+        let message = `Reading failed (${response.status})`;
+        try {
+          const body = await response.json();
+          if (typeof body.detail === "string") message = body.detail;
+        } catch {
+          /* non-JSON error body */
+        }
+        throw new Error(message);
+      }
+
+      const readingId = response.headers.get("X-Reading-Id");
+      const reader = response.body?.getReader();
+      startLive();
+
+      let streamError = null;
+      if (reader) {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) liveStream?.push(value);
+          }
+          liveStream?.finish();
+        } catch (error) {
+          // An aborted chunked generation may close the connection without a
+          // clean end; the Reading check below is the source of truth.
+          streamError = error;
+        }
+      }
+
+      let completedId = readingId;
+      if (!completedId) {
+        const readings = await api("/api/readings").then((result) => result.json());
+        completedId = readings[0]?.id;
+      }
+      if (!completedId) throw new Error("The Reading was generated but its id was lost.");
+
+      // A chunk failure after the stream started cannot change the already-sent
+      // 200, so the backend aborts by deleting the Reading row. Verify it first.
+      try {
+        await api(`/api/readings/${completedId}`);
+      } catch (error) {
+        if (error.status === 404) {
+          throw new Error("Reading failed partway — check credits/rate limits");
+        }
+        throw error;
+      }
+      if (streamError) throw streamError;
+
+      stopLive();
+      if (liveControls) liveControls.hidden = true;
+      await mountPlayer(completedId);
+    } catch (error) {
+      stopLive();
+      liveAudio.hidden = true;
+      if (liveState) liveState.hidden = true;
+      if (error.name === "AbortError") {
+        setStatus(status, "Reading cancelled.");
+      } else {
+        setStatus(status, error.message, true);
+      }
+    } finally {
+      generating = false;
+      abortController = null;
+      if (liveControls) liveControls.hidden = true;
+    }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    generate();
+  });
+  byId("generate-button")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    generate();
+  });
+}
+
+/* History page: rows are server-rendered; JS plays, deletes and charts. */
+
+let costChart = null;
+
+async function deleteReading(readingId, status) {
+  if (!window.confirm("Delete this Reading? Its cost stays in the monthly total.")) return;
+  try {
+    await api(`/api/readings/${readingId}`, { method: "DELETE" });
+    document.querySelector(`[data-reading-id="${readingId}"]`)?.remove();
+    const table = byId("readings");
+    const empty = byId("history-empty");
+    if (empty) empty.hidden = Boolean(table?.querySelector("tr"));
+    await loadChart();
+    setStatus(status, "Reading deleted. Its Cost event was kept.");
+  } catch (error) {
+    setStatus(status, error.message, true);
+  }
+}
+
+async function playReading(readingId, status) {
+  const section = byId("history-player-section");
+  const downloadLink = byId("history-download");
+  if (downloadLink) {
+    downloadLink.href = `/api/readings/${readingId}/audio?download=true`;
+  }
+  if (section) section.hidden = false;
+  await mountNavigablePlayer({
+    container: byId("history-waveform"),
+    audioUrl: `/api/readings/${readingId}/audio`,
+    speedSelect: byId("history-speed"),
+    downloadLink,
+    status,
+    readyMessage: "Ready — scrub the waveform, change speed, or download the MP3.",
+    autoPlay: true,
+  });
+  section?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function loadChart() {
+  const canvas = byId("cost-chart");
+  if (!canvas || !window.Chart) return;
+
+  let monthly = [];
+  try {
+    monthly = await api("/api/costs/monthly").then((response) => response.json());
+  } catch {
+    return;
+  }
+
+  costChart?.destroy();
+  costChart = new window.Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: monthly.map((bucket) => bucket.month),
+      datasets: [
+        {
+          label: "Actual cost (USD)",
+          data: monthly.map((bucket) => bucket.total ?? 0),
+          backgroundColor: cssVar("--accent") || "#4a5c92",
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { callback: (value) => currencyFormatter.format(Number(value)) },
+        },
+      },
+    },
+  });
+}
+
+async function initHistoryPage() {
+  const table = byId("readings");
+  if (!table) return;
+
+  const status = byId("history-status");
+  table.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-action]");
+    const row = action?.closest("[data-reading-id]");
+    if (!action || !row) return;
+    const readingId = row.dataset.readingId;
+    if (action.dataset.action === "play") playReading(readingId, status);
+    if (action.dataset.action === "delete") deleteReading(readingId, status);
+  });
+
+  await loadChart();
+}
+
+async function init() {
+  await initTheme();
+  const page = document.body.dataset.page;
+  if (page === "config") await initConfigPage();
+  if (page === "generate") await initGeneratePage();
+  if (page === "history") await initHistoryPage();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}
