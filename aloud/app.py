@@ -11,15 +11,15 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from aloud.config_store import connect, data_dir, get_config, update_config
 from aloud.migrations import apply_migrations
 from aloud.models import (
+    CURATED_MODELS,
     dump_custom_models,
     model_options,
     parse_custom_models,
-    per_minute_estimate,
 )
 from aloud.openrouter import (
     GenerationUsage,
@@ -66,18 +66,12 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
-class CustomModelInput(BaseModel):
-    id: str
-    rate: float = Field(ge=0)
-    unit: Literal["per-char", "per-sec"]
-
-
 class ConfigUpdate(BaseModel):
     key: str | None = None
     model: str | None = None
     voice: str | None = None
     theme: Literal["light", "dark"] | None = None
-    custom_models: list[CustomModelInput] | None = None
+    custom_models: list[str] | None = None
 
 
 class ReadingRequest(BaseModel):
@@ -188,7 +182,7 @@ def _chunk_limit(model: str, catalog: list[dict[str, Any]]) -> int:
     return CHUNK_CHARS
 
 
-def get_custom_models() -> list[dict[str, Any]]:
+def get_custom_models() -> list[str]:
     return parse_custom_models(get_config().get("custom_models"))
 
 
@@ -310,11 +304,33 @@ async def save_config(update: ConfigUpdate) -> dict[str, Any]:
     if update.theme is not None:
         changes["theme"] = update.theme
     if update.custom_models is not None:
-        custom_models = []
-        for model in update.custom_models:
-            if not model.id.strip():
+        custom_models: list[str] = []
+        for model_id in update.custom_models:
+            slug = model_id.strip()
+            if not slug:
                 raise HTTPException(status_code=400, detail="A custom model needs an id")
-            custom_models.append({"id": model.id.strip(), "rate": model.rate, "unit": model.unit})
+            if slug not in custom_models:
+                custom_models.append(slug)
+        # Validate ids against the catalog when it is reachable. A catalog
+        # outage must not block saving; unknown models then just carry no
+        # estimate until the catalog is available again.
+        if custom_models:
+            try:
+                catalog = await OpenRouterClient(update.key or existing_key).speech_catalog()
+            except OpenRouterError:
+                catalog = None
+            if catalog is not None:
+                known = {
+                    entry.get("id")
+                    for entry in catalog
+                    if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+                }
+                unknown = [slug for slug in custom_models if slug not in known]
+                if unknown:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Unknown OpenRouter model: {unknown[0]}",
+                    )
         changes["custom_models"] = dump_custom_models(custom_models)
 
     if changes:
@@ -562,13 +578,11 @@ def _selected_model(models: list[dict[str, Any]], slug: str | None) -> dict[str,
     return None
 
 
-def _custom_models_for_page() -> list[dict[str, Any]]:
+def _custom_models_for_page(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    custom_ids = set(get_custom_models())
+    curated = {model.slug for model in CURATED_MODELS}
     return [
-        {
-            **custom,
-            "price_per_min_estimate": per_minute_estimate(custom["rate"], custom["unit"]),
-        }
-        for custom in get_custom_models()
+        model for model in models if model["slug"] in custom_ids and model["slug"] not in curated
     ]
 
 
@@ -594,7 +608,7 @@ async def config_page(request: Request) -> HTMLResponse:
             "catalog_error": catalog_error,
             "selected_model": _selected_model(models, context["config"]["model"]),
             "voices": _voices_for(models, context["config"]["model"]),
-            "custom_models": _custom_models_for_page(),
+            "custom_models": _custom_models_for_page(models),
         }
     )
     return templates.TemplateResponse(request, "config.html", context)

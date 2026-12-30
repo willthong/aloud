@@ -23,6 +23,7 @@ values (an independent source of truth), not numbers recomputed from the mock.
 """
 
 import asyncio
+import json
 import time
 from typing import Any, TypedDict
 
@@ -77,6 +78,27 @@ CATALOG = {
             "supported_parameters": {"voice": {"values": model["voices"]}},
         }
         for model in MODELS
+    ]
+    + [
+        {
+            "id": "acme/quick-tts",
+            "name": "Acme Quick TTS",
+            "pricing_unit": "per-char",
+            "pricing": {"completion": 0.0002},
+            "supported_parameters": {"voice": {"values": ["quick"]}},
+        },
+        {
+            "id": "acme/by-the-second",
+            "name": "Acme By The Second",
+            "pricing_unit": "per-sec",
+            "pricing": {"completion": 0.00005},
+            "supported_parameters": {"voice": {"values": ["second"]}},
+        },
+        {
+            "id": "acme/unpriced-tts",
+            "name": "Acme Unpriced TTS",
+            "supported_parameters": {"voice": {"values": ["plain"]}},
+        },
     ]
 }
 
@@ -264,11 +286,8 @@ def test_config_page_keeps_its_dropdown_when_the_catalog_is_unreachable(client):
     assert "catalog unavailable" in page.text.lower()
 
 
-def test_custom_models_are_saved_listed_with_estimates_and_removable(client):
-    custom_models = [
-        {"id": "acme/quick-tts", "rate": 0.0002, "unit": "per-char"},
-        {"id": "acme/by-the-second", "rate": 0.00005, "unit": "per-sec"},
-    ]
+def test_custom_models_are_saved_by_id_with_catalog_estimates_and_removable(client):
+    custom_models = ["acme/quick-tts", "acme/by-the-second"]
     saved = client.post("/api/config", json={"custom_models": custom_models})
     assert saved.status_code == 200
 
@@ -288,10 +307,13 @@ def test_custom_models_are_saved_listed_with_estimates_and_removable(client):
     }
 
     quick = listed["acme/quick-tts"]
+    assert quick["name"] == "Acme Quick TTS"
     assert quick["pricing_unit"] == "per-char"
     assert quick["price_per_min_estimate"] == pytest.approx(0.2, abs=1e-9)
+    assert quick["voices"] == ["quick"]
 
     by_second = listed["acme/by-the-second"]
+    assert by_second["name"] == "Acme By The Second"
     assert by_second["pricing_unit"] == "per-sec"
     assert by_second["price_per_min_estimate"] == pytest.approx(0.003, abs=1e-9)
 
@@ -301,6 +323,46 @@ def test_custom_models_are_saved_listed_with_estimates_and_removable(client):
     remaining = {model["slug"] for model in client.get("/api/models").json()}
     assert "acme/quick-tts" in remaining
     assert "acme/by-the-second" not in remaining
+
+
+def test_unknown_custom_model_is_rejected_when_the_catalog_is_reachable(client):
+    response = client.post("/api/config", json={"custom_models": ["acme/does-not-exist"]})
+
+    assert response.status_code == 400
+    assert "Unknown OpenRouter model" in response.json()["detail"]
+    listed = {model["slug"] for model in client.get("/api/models").json()}
+    assert "acme/does-not-exist" not in listed
+
+
+def test_custom_model_without_catalog_pricing_has_no_estimate(client):
+    assert (
+        client.post("/api/config", json={"custom_models": ["acme/unpriced-tts"]}).status_code == 200
+    )
+
+    listed = {model["slug"]: model for model in client.get("/api/models").json()}
+    unpriced = listed["acme/unpriced-tts"]
+    assert unpriced["name"] == "Acme Unpriced TTS"
+    assert unpriced["price_per_min_estimate"] is None
+    assert unpriced["pricing_unit"] is None
+    assert unpriced["voices"] == ["plain"]
+
+
+def test_legacy_custom_model_objects_migrate_to_ids():
+    from aloud.models import dump_custom_models, parse_custom_models
+
+    legacy = json.dumps(
+        [
+            {"id": "acme/quick-tts", "rate": 0.0002, "unit": "per-char"},
+            "acme/by-the-second",
+            {"id": "  "},
+            {"rate": 0.1},
+        ]
+    )
+    assert parse_custom_models(legacy) == ["acme/quick-tts", "acme/by-the-second"]
+    assert json.loads(dump_custom_models(["acme/quick-tts", "acme/quick-tts", " acme/x "])) == [
+        "acme/quick-tts",
+        "acme/x",
+    ]
 
 
 def test_catalog_pricing_wins_over_the_curated_rate_and_unit(client):

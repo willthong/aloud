@@ -9,7 +9,7 @@ No auth — it's built to run locally or behind something like [Pangolin](https:
 ## Stack
 
 - **Python** / **FastAPI** (uv, ruff, ty)
-- **Jinja2** templates + **Material Web Components** (Material 3) — no SPA build step, no framework
+- **Jinja2** templates + a local Material 3 CSS design system (native controls, left navigation rail) — no SPA build step, no framework, no UI CDN dependency
 - **SQLite** via raw SQL, applied through numbered migrations
 - **Docker** — one image, published to GHCR by CI; example `docker-compose.yml` included
 - Client-side bits kept to a minimum: `wavesurfer.js` (playback) and Chart.js (monthly graph), both pinned
@@ -39,7 +39,7 @@ Default models, chosen for a price/performance spread:
 | `qwen/qwen-audio-3.1-tts-plus` | ~$0.030 |
 | `elevenlabs/eleven-v4` | ~$0.080 |
 
-You can also add a **custom model** by entering its id and your own per-character or per-second rate.
+You can also add a **custom model** by entering its OpenRouter model id; its name, rate, per-minute estimate and voices are read from the OpenRouter catalog.
 
 ## Features
 

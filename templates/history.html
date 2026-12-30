@@ -1,74 +1,115 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}History · Aloud{% endblock %}
 {% block page %}history{% endblock %}
+{% block pagetitle %}History{% endblock %}
+{% block pagesubtitle %}Readings and monthly cost{% endblock %}
 {% block scripts %}
   <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7.8.11/dist/wavesurfer.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 {% endblock %}
 {% block content %}
-  <h1>History</h1>
-
-  <table class="readings-table">
-    <thead>
-      <tr>
-        <th scope="col">Date</th>
-        <th scope="col">Model</th>
-        <th scope="col">Actual cost</th>
-        <th scope="col">Text</th>
-        <th scope="col">Actions</th>
-      </tr>
-    </thead>
-    <tbody id="readings">
-      {% for reading in readings %}
-        <tr class="reading-row" data-reading-id="{{ reading.id }}">
-          <td data-field="date">
-            <time datetime="{{ reading.created_at }}">{{ reading.created_at|format_datetime }}</time>
-          </td>
-          <td data-field="model">{{ reading.model }}</td>
-          <td data-field="cost">{{ reading.cost|format_cost }}</td>
-          <td>
-            <details>
-              <summary>Show text</summary>
-              <p data-field="text" class="reading-text">{{ reading.text }}</p>
-            </details>
-          </td>
-          <td class="row-actions">
-            <button type="button" data-action="play">Play</button>
-            <a
-              data-action="download"
-              href="/api/readings/{{ reading.id }}/audio?download=true"
-              download
-            >Download</a>
-            <button type="button" data-action="delete">Delete</button>
-          </td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <p id="history-empty" class="muted" {% if readings %}hidden{% endif %}>No readings yet.</p>
-  <p id="history-status" class="status" role="status"></p>
-
-  <section id="history-player-section" class="player-section" hidden>
-    <h2>Navigable playback</h2>
-    <div id="history-waveform" class="waveform" aria-label="Navigable playback"></div>
-    <div class="actions">
-      <label class="field inline">
-        <span>Speed</span>
-        <select id="history-speed">
-          <option value="0.75">0.75×</option>
-          <option value="1" selected>1×</option>
-          <option value="1.25">1.25×</option>
-          <option value="1.5">1.5×</option>
-          <option value="2">2×</option>
-        </select>
-      </label>
-      <a id="history-download" class="download" href="#" download>Download MP3</a>
+  {% if not config.masked_key %}
+    <div class="locked-page">
+      <div class="locked-icon">{{ icon("key") }}</div>
+      <h1 class="headline-medium">History is locked</h1>
+      <p class="supporting locked-copy">
+        Add your OpenRouter API key in Config to see your Readings and monthly cost.
+      </p>
+      <a class="btn btn-filled" href="/">{{ icon("config") }} Go to Config</a>
     </div>
-  </section>
+  {% else %}
+    <p class="supporting page-lead">
+      Every Reading, with actual cost from OpenRouter. Deleting a Reading keeps its Cost event.
+    </p>
 
-  <section class="chart-section">
-    <h2>Monthly cost</h2>
-    <p class="muted">Actual cost per UTC calendar month.</p>
-    <canvas id="cost-chart" height="180" aria-label="Monthly cost chart"></canvas>
-  </section>
+    <div class="table-wrap">
+      <table class="readings-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Model</th>
+            <th scope="col">Actual cost</th>
+            <th scope="col">Text</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="readings">
+          {% for reading in readings %}
+            <tr class="reading-row" data-reading-id="{{ reading.id }}">
+              <td data-field="date">
+                <time datetime="{{ reading.created_at }}">{{ reading.created_at|format_datetime }}</time>
+              </td>
+              <td data-field="model"><code>{{ reading.model }}</code></td>
+              <td data-field="cost">{{ reading.cost|format_cost }}</td>
+              <td>
+                <details>
+                  <summary>Show text</summary>
+                  <p data-field="text" class="reading-text">{{ reading.text }}</p>
+                </details>
+              </td>
+              <td class="row-actions">
+                <button type="button" class="btn btn-text" data-action="play">
+                  {{ icon("play") }} Play
+                </button>
+                <a
+                  data-action="download"
+                  class="btn btn-text"
+                  href="/api/readings/{{ reading.id }}/audio?download=true"
+                  download
+                >{{ icon("download") }} Download</a>
+                <button type="button" class="btn btn-text btn-danger" data-action="delete">
+                  {{ icon("delete") }} Delete
+                </button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="history-empty" class="empty-state" {% if readings %}hidden{% endif %}>
+      No readings yet.
+    </p>
+    <p id="history-status" class="status" role="status"></p>
+
+    <section id="history-player-section" class="player-section card" hidden>
+      <div class="card-header">
+        <span class="card-icon">{{ icon("voice") }}</span>
+        <div>
+          <h2 class="card-title">Navigable playback</h2>
+          <p class="supporting">Scrub the waveform, change speed, or download the MP3.</p>
+        </div>
+      </div>
+      <div id="history-waveform" class="waveform" aria-label="Navigable playback"></div>
+      <div class="actions-row">
+        <label class="field inline">
+          <span class="field-label">SPEED</span>
+          <div class="outlined-control inline-select">
+            <select id="history-speed">
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+            <span class="trailing-icon">{{ icon("chevron") }}</span>
+          </div>
+        </label>
+        <a id="history-download" class="btn btn-outlined download" href="#" download>
+          {{ icon("download") }} Download MP3
+        </a>
+      </div>
+    </section>
+
+    <section class="chart-section card">
+      <div class="card-header">
+        <span class="card-icon">{{ icon("chart") }}</span>
+        <div>
+          <h2 class="card-title">Monthly cost</h2>
+          <p class="supporting">Actual cost per UTC calendar month.</p>
+        </div>
+      </div>
+      <canvas id="cost-chart" height="180" aria-label="Monthly cost chart"></canvas>
+    </section>
+  {% endif %}
 {% endblock %}

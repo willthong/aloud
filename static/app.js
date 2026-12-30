@@ -10,6 +10,9 @@ const currencyFormatter = new Intl.NumberFormat("en-US", {
 });
 
 function formatEstimate(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) {
+    return "estimate unavailable";
+  }
   return `~$${Number(value).toFixed(3)}/min (estimate)`;
 }
 
@@ -56,42 +59,47 @@ function reportThemeSaveFailure(error) {
   themeStatusTimer = setTimeout(() => setStatus(element, ""), 6000);
 }
 
+function syncThemeToggle(toggle, theme) {
+  const dark = theme === "dark";
+  toggle.setAttribute("aria-checked", dark ? "true" : "false");
+  const label = toggle.querySelector(".theme-switch-label");
+  if (label) label.textContent = dark ? "Dark" : "Light";
+}
+
 async function initTheme() {
+  let currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   try {
     const config = await api("/api/config").then((response) => response.json());
-    if (config.theme) applyTheme(config.theme);
+    if (config.theme) {
+      currentTheme = config.theme === "dark" ? "dark" : "light";
+      applyTheme(currentTheme);
+    }
   } catch {
     /* keep the server-rendered theme */
   }
 
   const toggle = byId("theme-toggle");
   if (toggle) {
-    // md-switch: reflect the server-rendered theme through its attribute so
-    // the control is correct even before the Material bundle upgrades it.
-    if (document.documentElement.dataset.theme === "dark") {
-      toggle.setAttribute("selected", "");
-    } else {
-      toggle.removeAttribute("selected");
-    }
-    toggle.addEventListener("change", async () => {
-      const previous = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-      const next = toggle.selected ? "dark" : "light";
+    syncThemeToggle(toggle, currentTheme);
+    toggle.addEventListener("click", async () => {
+      const previous = currentTheme;
+      const next = previous === "dark" ? "light" : "dark";
       const appStatus = byId("app-status");
       applyTheme(next);
+      syncThemeToggle(toggle, next);
       try {
         await api("/api/config", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ theme: next }),
         });
+        currentTheme = next;
         clearTimeout(themeStatusTimer);
         if (appStatus) setStatus(appStatus, "");
       } catch (error) {
         // Revert the optimistic switch and report the failure on any page.
         applyTheme(previous);
-        toggle.selected = previous === "dark";
-        if (previous === "dark") toggle.setAttribute("selected", "");
-        else toggle.removeAttribute("selected");
+        syncThemeToggle(toggle, previous);
         reportThemeSaveFailure(error);
       }
     });
@@ -186,26 +194,47 @@ async function initConfigPage() {
   if (!form) return;
 
   const keyField = byId("key");
+  const keyHint = byId("key-hint");
+  const keyDirty = byId("key-dirty");
+  const revealKey = document.querySelector("[data-reveal-key]");
   const modelSelect = byId("model");
   const voiceSelect = byId("voice");
-  const estimate = byId("model-estimate");
-  const unitNote = byId("model-unit-note");
   const status = byId("config-status");
+  const keyChip = byId("key-chip");
+  const keyChipText = byId("key-chip-text");
   let models = [];
+
+  function setKeyHint(maskedKey) {
+    if (!keyHint) return;
+    keyHint.textContent = maskedKey
+      ? `Saved key: ${maskedKey}. Leave this field empty to keep it, or paste a new key to replace it.`
+      : "Paste your OpenRouter key. It is stored server-side and never sent back to the browser.";
+  }
+
+  function setKeyChip(maskedKey) {
+    if (!keyChip) return;
+    keyChip.classList.toggle("ok", Boolean(maskedKey));
+    keyChip.classList.toggle("warn", !maskedKey);
+    if (keyChipText) keyChipText.textContent = maskedKey ? maskedKey : "No key saved";
+    const warnIcon = keyChip.querySelector("[data-key-icon-warn]");
+    const okIcon = keyChip.querySelector("[data-key-icon-ok]");
+    if (warnIcon) warnIcon.hidden = Boolean(maskedKey);
+    if (okIcon) okIcon.hidden = !maskedKey;
+  }
 
   function fillVoices(slug, preferred = "") {
     const model = models.find((candidate) => candidate.slug === slug);
     const voices = model?.voices ?? [];
     voiceSelect.replaceChildren();
     if (voices.length === 0) {
-      const option = document.createElement("md-select-option");
+      const option = document.createElement("option");
       option.setAttribute("value", "");
       option.textContent = "model default";
       voiceSelect.append(option);
       return;
     }
     for (const voice of voices) {
-      const option = document.createElement("md-select-option");
+      const option = document.createElement("option");
       option.setAttribute("value", voice);
       option.textContent = voice;
       voiceSelect.append(option);
@@ -213,19 +242,31 @@ async function initConfigPage() {
     voiceSelect.value = voices.includes(preferred) ? preferred : voices[0];
   }
 
-  function refreshEstimate() {
-    const model = models.find((candidate) => candidate.slug === modelSelect.value);
-    if (estimate) estimate.textContent = model ? formatEstimate(model.price_per_min_estimate) : "";
-    if (unitNote) {
-      unitNote.textContent = model ? `Rate unit: ${model.pricing_unit}` : "";
-    }
+  if (revealKey && keyField) {
+    const eyeShow = revealKey.querySelector("[data-eye-show]");
+    const eyeHide = revealKey.querySelector("[data-eye-hide]");
+    revealKey.addEventListener("click", () => {
+      const show = keyField.type === "password";
+      keyField.type = show ? "text" : "password";
+      revealKey.setAttribute("aria-label", show ? "Hide key" : "Show key");
+      revealKey.setAttribute("title", show ? "Hide key" : "Show key");
+      if (eyeShow) eyeShow.hidden = show;
+      if (eyeHide) eyeHide.hidden = !show;
+    });
   }
+
+  keyField?.addEventListener("input", () => {
+    if (!keyDirty) return;
+    keyDirty.textContent = keyField.value.trim()
+      ? "New key typed — press Save Config to validate and store it."
+      : "";
+  });
 
   try {
     const response = await api("/api/models");
     const payload = await response.json();
     models = Array.isArray(payload) ? payload : [];
-    refreshEstimate();
+    fillVoices(modelSelect.value, voiceSelect.value || form.dataset.voice || "");
     if (response.headers.get("X-Catalog-Error") === "true") {
       // Curated options are still usable; only the live catalog is stale.
       setStatus(status, "Model catalog unavailable — using saved model defaults.");
@@ -236,7 +277,6 @@ async function initConfigPage() {
 
   modelSelect.addEventListener("change", () => {
     fillVoices(modelSelect.value);
-    refreshEstimate();
   });
 
   let saving = false;
@@ -253,7 +293,10 @@ async function initConfigPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       }).then((response) => response.json());
-      keyField.value = saved.masked_key || "";
+      keyField.value = "";
+      if (keyDirty) keyDirty.textContent = "";
+      setKeyHint(saved.masked_key);
+      setKeyChip(saved.masked_key);
       setStatus(status, "Saved.");
     } catch (error) {
       setStatus(status, error.message, true);
@@ -271,17 +314,15 @@ async function initConfigPage() {
     save();
   });
 
-  /* Custom models are stored as a list; add/remove sends the whole list. */
+  /* Custom models are stored as OpenRouter model ids; add/remove sends the whole list. */
 
   const customForm = byId("custom-model-form");
   const customStatus = byId("custom-model-status");
 
   function currentCustomModels() {
-    return [...document.querySelectorAll("[data-remove-custom-model]")].map((button) => ({
-      id: button.dataset.removeCustomModel,
-      rate: Number(button.dataset.rate),
-      unit: button.dataset.unit,
-    }));
+    return [...document.querySelectorAll("[data-remove-custom-model]")].map(
+      (button) => button.dataset.removeCustomModel,
+    );
   }
 
   async function saveCustomModels(customModels, message) {
@@ -302,25 +343,19 @@ async function initConfigPage() {
   customForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     const id = byId("custom-model-id").value.trim();
-    const rate = Number(byId("custom-model-rate").value);
-    const unit = byId("custom-model-unit").value;
     if (!id) {
       setStatus(customStatus, "Enter the model id first.", true);
       return;
     }
-    if (!Number.isFinite(rate) || rate < 0) {
-      setStatus(customStatus, "Enter a non-negative rate.", true);
-      return;
-    }
-    const customModels = currentCustomModels().filter((model) => model.id !== id);
-    customModels.push({ id, rate, unit });
+    const customModels = currentCustomModels().filter((model) => model !== id);
+    customModels.push(id);
     saveCustomModels(customModels, "Custom model saved.");
   });
 
   for (const button of document.querySelectorAll("[data-remove-custom-model]")) {
     button.addEventListener("click", () => {
       const id = button.dataset.removeCustomModel;
-      const customModels = currentCustomModels().filter((model) => model.id !== id);
+      const customModels = currentCustomModels().filter((model) => model !== id);
       saveCustomModels(customModels, "Custom model removed.");
     });
   }
@@ -693,6 +728,29 @@ async function playReading(readingId, status) {
   section?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function formatMonthLabel(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month || ""));
+  if (!match) return String(month || "");
+  const monthIndex = Number(match[2]) - 1;
+  if (monthIndex < 0 || monthIndex > 11) return String(month);
+  return `${MONTH_NAMES[monthIndex]} ${match[1]}`;
+}
+
 async function loadChart() {
   const canvas = byId("cost-chart");
   if (!canvas || !window.Chart) return;
@@ -708,12 +766,12 @@ async function loadChart() {
   costChart = new window.Chart(canvas, {
     type: "bar",
     data: {
-      labels: monthly.map((bucket) => bucket.month),
+      labels: monthly.map((bucket) => formatMonthLabel(bucket.month)),
       datasets: [
         {
           label: "Actual cost (USD)",
           data: monthly.map((bucket) => bucket.total ?? 0),
-          backgroundColor: cssVar("--accent") || "#4a5c92",
+          backgroundColor: cssVar("--md-sys-color-primary") || "#6750a4",
           borderRadius: 4,
         },
       ],

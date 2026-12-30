@@ -1,36 +1,85 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en" data-theme="{{ theme|default('light') }}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Aloud{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/static/app.css" />
-    <script
-      type="module"
-      src="https://cdn.jsdelivr.net/npm/@material/web@2.4.0/all.js"
-    ></script>
     <script defer src="/static/app.js"></script>
     {% block head %}{% endblock %}
   </head>
   <body data-page="{% block page %}{% endblock %}">
-    <header class="app-header">
-      <nav class="app-nav" aria-label="Main">
-        <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Config</a>
-        <a href="/generate" {% if request.url.path == '/generate' %}aria-current="page"{% endif %}>Generate</a>
-        <a href="/history" {% if request.url.path == '/history' %}aria-current="page"{% endif %}>History</a>
-      </nav>
-      <div class="app-header-actions">
-        <span id="app-status" class="status" role="status" aria-live="polite"></span>
-        <md-switch
-          id="theme-toggle"
-          {% if theme|default('light') == 'dark' %}selected{% endif %}
-          aria-label="Toggle light and dark theme"
-        ></md-switch>
+    <div class="shell">
+      <aside class="rail" aria-label="Primary navigation">
+        <div class="rail-brand" title="Aloud">A</div>
+        <nav class="rail-nav">
+          <a
+            href="/generate"
+            class="rail-item"
+            {% if request.url.path == '/generate' %}aria-current="page"{% endif %}
+          >
+            <span class="rail-pill">{{ icon("generate") }}</span>
+            <span>Generate</span>
+          </a>
+          <a
+            href="/history"
+            class="rail-item"
+            {% if request.url.path == '/history' %}aria-current="page"{% endif %}
+          >
+            <span class="rail-pill">{{ icon("history") }}</span>
+            <span>History</span>
+          </a>
+          <a
+            href="/"
+            class="rail-item"
+            {% if request.url.path == '/' %}aria-current="page"{% endif %}
+          >
+            <span class="rail-pill">{{ icon("config") }}</span>
+            <span>Config</span>
+          </a>
+        </nav>
+        <div class="rail-footer">
+          <button
+            id="theme-toggle"
+            type="button"
+            class="theme-switch"
+            role="switch"
+            aria-checked="{{ 'true' if theme|default('light') == 'dark' else 'false' }}"
+            aria-label="Dark theme"
+            title="Toggle light and dark theme"
+          >
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span class="theme-switch-label">{{ "Dark" if theme|default('light') == 'dark' else "Light" }}</span>
+          </button>
+        </div>
+      </aside>
+      <div class="shell-main">
+        <header class="topbar">
+          <div class="topbar-title">
+            <span class="title-large">{% block pagetitle %}Aloud{% endblock %}</span>
+            <span class="body-small muted">{% block pagesubtitle %}{% endblock %}</span>
+          </div>
+          <div class="topbar-actions">
+            <span id="app-status" class="status" role="status" aria-live="polite"></span>
+            <span id="key-chip" class="chip {{ 'ok' if config.masked_key else 'warn' }}">
+              <span data-key-icon-warn {% if config.masked_key %}hidden{% endif %}>{{ icon("key") }}</span>
+              <span data-key-icon-ok {% if not config.masked_key %}hidden{% endif %}>{{ icon("check") }}</span>
+              <span id="key-chip-text">{% if config.masked_key %}{{ config.masked_key }}{% else %}No key saved{% endif %}</span>
+            </span>
+          </div>
+        </header>
+        <main class="app-main">
+          {% block content %}{% endblock %}
+        </main>
       </div>
-    </header>
-    <main class="app-main">
-      {% block content %}{% endblock %}
-    </main>
+    </div>
     {% block scripts %}{% endblock %}
   </body>
 </html>

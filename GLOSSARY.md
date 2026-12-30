@@ -59,7 +59,7 @@ A text-to-speech model from the OpenRouter speech catalog, identified by its slu
 _Avoid_: Voice model, engine, voice (when the model is meant)
 
 **Custom model**:
-A model the user added manually: an OpenRouter model id plus a user-supplied rate, per character or per second, because it isn't in the catalog.
+A model the user added manually by its OpenRouter model id. Its name, rate, per-minute estimate and voices come from the OpenRouter catalog when available.
 _Avoid_: BYOK model, third-party model
 
 **Voice**:

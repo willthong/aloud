@@ -30,8 +30,12 @@ def per_minute_estimate(rate: float, pricing_unit: str) -> float:
     raise ValueError(f"Unknown pricing unit: {pricing_unit}")
 
 
-def parse_custom_models(value: str | None) -> list[dict[str, Any]]:
-    """Read the JSON custom-model list stored in Config; ignore malformed entries."""
+def parse_custom_models(value: str | None) -> list[str]:
+    """Read the JSON custom-model id list stored in Config; ignore malformed entries.
+
+    Older Config rows stored ``{id, rate, unit}`` objects; their ids are kept
+    so existing installations migrate without a database change.
+    """
     if not value:
         return []
     try:
@@ -41,25 +45,27 @@ def parse_custom_models(value: str | None) -> list[dict[str, Any]]:
     if not isinstance(stored, list):
         return []
 
-    models: list[dict[str, Any]] = []
+    models: list[str] = []
     for entry in stored:
-        if not isinstance(entry, dict):
+        if isinstance(entry, str):
+            model_id = entry.strip()
+        elif isinstance(entry, dict):
+            raw_id = entry.get("id")
+            model_id = raw_id.strip() if isinstance(raw_id, str) else ""
+        else:
             continue
-        model_id = entry.get("id")
-        rate = entry.get("rate")
-        unit = entry.get("unit")
-        if not isinstance(model_id, str) or not model_id.strip():
-            continue
-        if not isinstance(rate, int | float) or isinstance(rate, bool) or rate < 0:
-            continue
-        if unit not in PRICING_UNITS:
-            continue
-        models.append({"id": model_id.strip(), "rate": float(rate), "unit": unit})
+        if model_id and model_id not in models:
+            models.append(model_id)
     return models
 
 
-def dump_custom_models(models: Iterable[dict[str, Any]]) -> str:
-    return json.dumps(list(models), separators=(",", ":"))
+def dump_custom_models(models: Iterable[str]) -> str:
+    ids: list[str] = []
+    for model in models:
+        model_id = str(model).strip()
+        if model_id and model_id not in ids:
+            ids.append(model_id)
+    return json.dumps(ids, separators=(",", ":"))
 
 
 def _rate(value: Any) -> float | None:
@@ -108,7 +114,7 @@ def _voices(catalog_model: dict[str, Any]) -> list[str]:
 
 
 def model_options(
-    catalog: list[dict[str, Any]], custom_models: Iterable[dict[str, Any]] = ()
+    catalog: list[dict[str, Any]], custom_models: Iterable[str] = ()
 ) -> list[dict[str, Any]]:
     catalog_by_slug = {model.get("id"): model for model in catalog}
     options: list[dict[str, Any]] = []
@@ -130,17 +136,22 @@ def model_options(
 
     known = {option["slug"] for option in options}
     for custom in custom_models:
-        slug = str(custom["id"])
-        if slug in known:
+        slug = str(custom).strip()
+        if not slug or slug in known:
             continue
         known.add(slug)
         catalog_model = catalog_by_slug.get(slug, {})
-        unit = str(custom["unit"])
+        catalog_pricing = _catalog_pricing(catalog_model)
+        estimate: float | None = None
+        unit: str | None = None
+        if catalog_pricing is not None:
+            rate, unit = catalog_pricing
+            estimate = per_minute_estimate(rate, unit)
         options.append(
             {
                 "slug": slug,
                 "name": catalog_model.get("name", slug),
-                "price_per_min_estimate": per_minute_estimate(float(custom["rate"]), unit),
+                "price_per_min_estimate": estimate,
                 "pricing_unit": unit,
                 "voices": _voices(catalog_model),
             }

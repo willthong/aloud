@@ -1,134 +1,167 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Config · Aloud{% endblock %}
 {% block page %}config{% endblock %}
+{% block pagetitle %}Config{% endblock %}
+{% block pagesubtitle %}Your key, model and voice{% endblock %}
 {% block content %}
-  <h1>Config</h1>
-  <p class="muted">
-    Your key is stored on this server and shown masked after saving. It is never sent back to the
-    browser.
-  </p>
   {% if catalog_error %}
-    <p id="catalog-note" class="muted">
+    <p id="catalog-note" class="supporting catalog-note">
       Model catalog unavailable — showing saved model defaults.
     </p>
   {% endif %}
 
-  <form id="config-form" class="stack">
-    <label class="field">
-      <span>OpenRouter API key</span>
-      <md-outlined-text-field
-        id="key"
-        name="key"
-        value="{{ config.masked_key or '' }}"
-        placeholder="sk-or-…"
-        supporting-text="Leave the masked key in place to keep the saved key."
-      ></md-outlined-text-field>
-    </label>
-
-    <label class="field">
-      <span>Model</span>
-      <md-outlined-select
-        id="model"
-        name="model"
-        value="{{ config.model or (models[0].slug if models else '') }}"
-      >
-        {% for model in models %}
-          <md-select-option
-            value="{{ model.slug }}"
-            {% if model.slug == config.model %}selected{% endif %}
-          >{{ model.name }} — ~${{ '%.3f'|format(model.price_per_min_estimate) }}/min (estimate)</md-select-option>
-        {% endfor %}
-      </md-outlined-select>
-      <span id="model-estimate" class="muted" aria-live="polite">
-        {%- if selected_model -%}
-          ~${{ '%.3f'|format(selected_model.price_per_min_estimate) }}/min (estimate)
-        {%- endif -%}
-      </span>
-      <small id="model-unit-note" class="muted">
-        {%- if selected_model -%}Rate unit: {{ selected_model.pricing_unit }}{%- endif -%}
-      </small>
-    </label>
-
-    <label class="field">
-      <span>Voice</span>
-      <md-outlined-select
-        id="voice"
-        name="voice"
-        value="{{ config.voice or (voices[0] if voices else '') }}"
-      >
-        {% for voice in voices %}
-          <md-select-option
-            value="{{ voice }}"
-            {% if voice == config.voice %}selected{% endif %}
-          >{{ voice }}</md-select-option>
-        {% endfor %}
-        {% if not voices %}
-          <md-select-option value="">model default</md-select-option>
-        {% endif %}
-      </md-outlined-select>
-    </label>
-
-    <div class="actions">
-      <md-filled-button id="config-save" type="submit">Save config</md-filled-button>
-      <span id="config-status" class="status" role="status"></span>
-    </div>
-  </form>
-
-  <section class="custom-models">
-    <h2>Custom models</h2>
-    <p class="muted">
-      Add an OpenRouter model id and the rate you pay. Estimates are per minute: per-character
-      rate × 1,000, or per-second rate × 60.
-    </p>
-
-    <form id="custom-model-form" class="actions">
-      <label class="field inline">
-        <span>Model id</span>
-        <md-outlined-text-field
-          id="custom-model-id"
-          name="custom-model-id"
-          placeholder="vendor/model-id"
-        ></md-outlined-text-field>
-      </label>
-      <label class="field inline">
-        <span>Rate</span>
-        <md-outlined-text-field
-          id="custom-model-rate"
-          name="custom-model-rate"
-          type="number"
-          placeholder="0.00002"
-        ></md-outlined-text-field>
-      </label>
-      <label class="field inline">
-        <span>Unit</span>
-        <md-outlined-select id="custom-model-unit" name="custom-model-unit" value="per-char">
-          <md-select-option value="per-char">per-char</md-select-option>
-          <md-select-option value="per-sec">per-sec</md-select-option>
-        </md-outlined-select>
-      </label>
-      <md-filled-button id="custom-model-add" type="submit">Add custom model</md-filled-button>
-      <span id="custom-model-status" class="status" role="status"></span>
-    </form>
-
-    <ul id="custom-models-list" class="custom-model-list">
-      {% for custom in custom_models %}
-        <li>
-          <span>
-            {{ custom.id }} — ~${{ '%.3f'|format(custom.price_per_min_estimate) }}/min (estimate)
-            <small class="muted">Rate unit: {{ custom.unit }}</small>
-          </span>
+  <form id="config-form" class="config-form" data-voice="{{ config.voice or '' }}">
+    <section class="card">
+      <div class="card-header">
+        <span class="card-icon">{{ icon("key") }}</span>
+        <div>
+          <h2 class="card-title">API key</h2>
+          <p class="supporting">Required before Generate and History unlock.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="key">OPENROUTER API KEY</label>
+        <div class="outlined-control has-reveal">
+          <input
+            id="key"
+            name="key"
+            type="password"
+            placeholder="{% if config.masked_key %}Paste a replacement key (sk-or-…){% else %}sk-or-…{% endif %}"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="key-hint"
+          />
           <button
             type="button"
-            data-remove-custom-model="{{ custom.id }}"
-            data-rate="{{ custom.rate }}"
-            data-unit="{{ custom.unit }}"
-            aria-label="Remove custom model {{ custom.id }}"
-          >Remove</button>
+            class="icon-btn reveal-btn"
+            data-reveal-key
+            aria-label="Show key"
+            title="Show key"
+          >
+            <span data-eye-show>{{ icon("eye") }}</span>
+            <span data-eye-hide hidden>{{ icon("eyeOff") }}</span>
+          </button>
+        </div>
+        <span class="field-hint" id="key-hint">
+          {%- if config.masked_key -%}
+            Saved key: {{ config.masked_key }}. Leave this field empty to keep it, or paste a new key to replace it.
+          {%- else -%}
+            Paste your OpenRouter key. It is stored server-side and never sent back to the browser.
+          {%- endif -%}
+        </span>
+        <span class="field-hint" id="key-dirty" data-key-dirty></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-icon">{{ icon("model") }}</span>
+        <div>
+          <h2 class="card-title">Model &amp; voice</h2>
+          <p class="supporting">Estimates are per minute for choosing a model, not a quote.</p>
+        </div>
+      </div>
+      <div class="form-stack">
+        <div class="field">
+          <label class="field-label" for="model">TTS MODEL</label>
+          <div class="outlined-control">
+            <select id="model" name="model">
+              {% for model in models %}
+                <option value="{{ model.slug }}"{% if model.slug == config.model %} selected{% endif %}>{{ model.name }} — {% if model.price_per_min_estimate is not none %}~${{ '%.3f'|format(model.price_per_min_estimate) }}/min (estimate){% else %}estimate unavailable{% endif %}</option>
+              {% endfor %}
+            </select>
+            <span class="trailing-icon">{{ icon("chevron") }}</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="voice">VOICE</label>
+          <div class="outlined-control">
+            <select id="voice" name="voice">
+              {% for voice in voices %}
+                <option value="{{ voice }}"{% if voice == config.voice %} selected{% endif %}>{{ voice }}</option>
+              {% endfor %}
+              {% if not voices %}
+                <option value="">model default</option>
+              {% endif %}
+            </select>
+            <span class="trailing-icon">{{ icon("chevron") }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </form>
+
+  <section class="card">
+    <div class="card-header">
+      <span class="card-icon">{{ icon("add") }}</span>
+      <div>
+        <h2 class="card-title">Custom models</h2>
+        <p class="supporting">
+          Add an OpenRouter model id; its rate and estimate come from OpenRouter.
+        </p>
+      </div>
+    </div>
+    <form id="custom-model-form" class="custom-model-form">
+      <div class="field-row custom-model-row">
+        <div class="field custom-model-id-field">
+          <label class="field-label" for="custom-model-id">MODEL ID</label>
+          <div class="outlined-control">
+            <input
+              id="custom-model-id"
+              name="custom-model-id"
+              placeholder="vendor/model-id"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+        <button id="custom-model-add" type="submit" class="btn btn-tonal">
+          {{ icon("add") }} Add custom model
+        </button>
+      </div>
+      <p class="field-hint custom-model-hint">
+        Rate, per-minute estimate and voices come from OpenRouter's model catalog.
+      </p>
+    </form>
+    <div class="custom-model-actions">
+      <span id="custom-model-status" class="status" role="status"></span>
+    </div>
+    <ul id="custom-models-list" class="custom-list">
+      {% for custom in custom_models %}
+        <li class="custom-item">
+          <div>
+            <code>{{ custom.slug }}</code>
+            <small>
+              {{ custom.name }}{% if custom.price_per_min_estimate is not none %} · ~${{ '%.3f'|format(custom.price_per_min_estimate) }}/min (estimate){% else %} · estimate unavailable{% endif %}
+            </small>
+          </div>
+          <button
+            type="button"
+            class="btn btn-text btn-danger"
+            data-remove-custom-model="{{ custom.slug }}"
+            aria-label="Remove custom model {{ custom.slug }}"
+          >
+            {{ icon("delete") }} Remove
+          </button>
         </li>
       {% endfor %}
     </ul>
-    {% if not custom_models %}
-      <p id="custom-models-empty" class="muted">No custom models yet.</p>
-    {% endif %}
+    <p id="custom-models-empty" class="empty-state" {% if custom_models %}hidden{% endif %}>
+      No custom models yet.
+    </p>
   </section>
+
+  <div class="save-bar">
+    <div>
+      <div class="title-medium">Save Config</div>
+      <p class="body-small muted">Applies the API key, model and voice on this page.</p>
+    </div>
+    <div class="actions-row save-actions">
+      <button type="submit" form="config-form" id="config-save" class="btn btn-filled">
+        {{ icon("check") }} Save Config
+      </button>
+      <span id="config-status" class="status" role="status"></span>
+    </div>
+  </div>
 {% endblock %}

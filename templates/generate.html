@@ -1,57 +1,87 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Generate · Aloud{% endblock %}
 {% block page %}generate{% endblock %}
+{% block pagetitle %}Generate{% endblock %}
+{% block pagesubtitle %}Turn Text into speech{% endblock %}
 {% block scripts %}
   <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7.8.11/dist/wavesurfer.min.js"></script>
 {% endblock %}
 {% block content %}
-  <h1>Generate</h1>
-  <p class="muted">
-    Paste your Text and it starts playing while OpenRouter is still generating.
-  </p>
+  {% if not config.masked_key %}
+    <div class="locked-page">
+      <div class="locked-icon">{{ icon("key") }}</div>
+      <h1 class="headline-medium">Generate is locked</h1>
+      <p class="supporting locked-copy">
+        Add your OpenRouter API key in Config before generating speech.
+      </p>
+      <a class="btn btn-filled" href="/">{{ icon("config") }} Go to Config</a>
+    </div>
+  {% else %}
+    <p class="supporting page-lead">
+      Paste your Text and it starts playing while OpenRouter is still generating.
+    </p>
 
-  <form
-    id="generate-form"
-    class="stack"
-    data-model="{{ config.model or '' }}"
-    data-voice="{{ config.voice or '' }}"
-  >
-    <label class="field">
-      <span>Text</span>
-      <textarea
-        id="text"
-        name="text"
-        rows="12"
-        placeholder="Paste the text you want read aloud…"
-      ></textarea>
-    </label>
-    <div class="actions">
-      <md-filled-button id="generate-button" type="submit">Generate</md-filled-button>
-      <span id="generate-status" class="status" role="status"></span>
-    </div>
-  </form>
+    <form
+      id="generate-form"
+      class="stack"
+      data-model="{{ config.model or '' }}"
+      data-voice="{{ config.voice or '' }}"
+    >
+      <section class="card editor-card">
+        <div class="field">
+          <label class="field-label" for="text">TEXT</label>
+          <div class="outlined-control">
+            <textarea
+              id="text"
+              name="text"
+              rows="12"
+              placeholder="Paste the text you want read aloud…"
+            ></textarea>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button id="generate-button" type="submit" class="btn btn-filled">
+            {{ icon("play") }} Generate
+          </button>
+          <span id="generate-status" class="status" role="status"></span>
+        </div>
+      </section>
+    </form>
 
-  <section class="player-section">
-    <h2>Live playback</h2>
-    <audio id="live-audio" aria-label="Live playback" hidden></audio>
-    <div id="live-controls" class="actions" hidden>
-      <md-filled-tonal-button id="live-toggle" type="button">Pause</md-filled-tonal-button>
-      <md-outlined-button id="live-abort" type="button">Abort</md-outlined-button>
-    </div>
-    <p id="live-state" class="muted" hidden>Generating…</p>
-    <div id="player" class="waveform" aria-label="Navigable playback"></div>
-    <div id="player-controls" class="actions" hidden>
-      <label class="field inline">
-        <span>Speed</span>
-        <select id="speed">
-          <option value="0.75">0.75×</option>
-          <option value="1" selected>1×</option>
-          <option value="1.25">1.25×</option>
-          <option value="1.5">1.5×</option>
-          <option value="2">2×</option>
-        </select>
-      </label>
-      <a id="download" class="download" href="#" download>Download MP3</a>
-    </div>
-  </section>
+    <section class="player-section card">
+      <div class="card-header">
+        <span class="card-icon">{{ icon("voice") }}</span>
+        <div>
+          <h2 class="card-title">Live playback</h2>
+          <p class="supporting">Audio starts as it streams; pause, resume or abort.</p>
+        </div>
+      </div>
+      <audio id="live-audio" aria-label="Live playback" hidden></audio>
+      <div id="live-controls" class="actions-row" hidden>
+        <button id="live-toggle" type="button" class="btn btn-tonal">Pause</button>
+        <button id="live-abort" type="button" class="btn btn-outlined">Abort</button>
+      </div>
+      <p id="live-state" class="status" hidden>Generating…</p>
+      <div id="player" class="waveform" aria-label="Navigable playback"></div>
+      <div id="player-controls" class="actions-row" hidden>
+        <label class="field inline">
+          <span class="field-label">SPEED</span>
+          <div class="outlined-control inline-select">
+            <select id="speed">
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+            <span class="trailing-icon">{{ icon("chevron") }}</span>
+          </div>
+        </label>
+        <a id="download" class="btn btn-outlined download" href="#" download>
+          {{ icon("download") }} Download MP3
+        </a>
+      </div>
+    </section>
+  {% endif %}
 {% endblock %}
