@@ -2,10 +2,10 @@
 
 Covered behaviour (SPEC.md "Pages", tickets 2/3/4/6):
 
-- ``GET /`` serves the Config page: a key field, a model dropdown (whose
+- ``GET /config`` serves the Config page: a key field, a model dropdown (whose
   per-minute figure is an "estimate", per GLOSSARY "Per-minute estimate"), and
   a theme toggle.
-- ``GET /generate`` serves the Generate page: a textarea, a container the live
+- ``GET /`` (and ``/generate``) serves the Generate page: a textarea, a container the live
   playback / wavesurfer player mounts into, and a download control.
 - ``GET /history`` serves the History page: a readings table container, native
   ``<details>`` text expansion, and the monthly cost chart container.
@@ -92,7 +92,7 @@ def _field(html: str, name: str) -> bool:
 
 
 def test_config_page_serves_key_field_model_dropdown_and_estimate(client):
-    response = client.get("/")
+    response = client.get("/config")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -133,7 +133,7 @@ def test_live_playback_continues_instead_of_restarting_from_zero(client):
 
 def test_generate_page_serves_textarea_player_container_and_download(client):
     assert client.post("/api/config", json={"key": "sk-or-v1-pagekey-1234"}).status_code == 200
-    response = client.get("/generate")
+    response = client.get("/")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -182,7 +182,7 @@ def test_history_page_serves_table_details_and_cost_chart(client):
 
 
 def test_generate_and_history_are_locked_until_a_key_is_saved(client):
-    generate = client.get("/generate").text
+    generate = client.get("/").text
     history = client.get("/history").text
 
     assert "Generate is locked" in generate
@@ -193,7 +193,7 @@ def test_generate_and_history_are_locked_until_a_key_is_saved(client):
     assert 'id="cost-chart"' not in history
 
 
-@pytest.mark.parametrize("path", ["/", "/generate", "/history"])
+@pytest.mark.parametrize("path", ["/", "/generate", "/config", "/history"])
 def test_every_page_uses_local_material_3_css_and_offers_a_theme_toggle(client, path):
     html = client.get(path).text
 
@@ -206,11 +206,11 @@ def test_every_page_uses_local_material_3_css_and_offers_a_theme_toggle(client, 
         r'class="rail-item"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*class="rail-item"', html
     )
     ordered = [a or b for a, b in hrefs]
-    assert ordered == ["/generate", "/history", "/"], f"{path} nav order was {ordered}"
+    assert ordered == ["/", "/history", "/config"], f"{path} nav order was {ordered}"
 
 
 def test_generate_page_pins_wavesurfer_7_and_history_pins_chartjs(client):
-    generate = client.get("/generate").text
+    generate = client.get("/").text
     assert re.search(r"cdn\.jsdelivr\.net/npm/wavesurfer\.js@7\.\d+\.\d+", generate), (
         "Generate page must load a pinned wavesurfer.js v7"
     )
@@ -222,7 +222,7 @@ def test_generate_page_pins_wavesurfer_7_and_history_pins_chartjs(client):
 
 
 def test_static_assets_the_pages_reference_are_served(client):
-    for path in ("/", "/generate", "/history"):
+    for path in ("/", "/config", "/history"):
         html = client.get(path).text
         assert 'src="/static/app.js"' in html, f"{path} must load the shared static script"
 
@@ -235,7 +235,7 @@ def test_config_page_renders_saved_custom_models_in_the_dropdown_and_list(client
     saved = client.post("/api/config", json={"custom_models": ["acme/quick-tts"]})
     assert saved.status_code == 200
 
-    html = client.get("/").text
+    html = client.get("/config").text
 
     assert 'value="acme/quick-tts"' in html, "custom model must be in the server-rendered select"
     assert 'data-remove-custom-model="acme/quick-tts"' in html, (
@@ -308,7 +308,7 @@ def test_config_page_headlines_the_converted_per_minute_estimate(client, monkeyp
     )
     assert client.post("/api/config", json={"model": "speechify/simba-3.5"}).status_code == 200
 
-    html = client.get("/").text
+    html = client.get("/config").text
 
     # The model dropdown shows the converted per-minute estimate.
     assert "~$0.060/min (estimate)" in html
@@ -323,7 +323,7 @@ def test_config_key_input_is_empty_and_saved_key_is_only_a_helper(client):
     raw_key = "sk-or-v1-secret-key-9876"
     assert client.post("/api/config", json={"key": raw_key}).status_code == 200
 
-    html = client.get("/").text
+    html = client.get("/config").text
 
     key_input = re.search(r'<input[^>]*id="key"[^>]*>', html, re.DOTALL)
     assert key_input is not None
@@ -357,7 +357,7 @@ def test_navigable_player_reports_ready_only_after_the_ready_event(client):
 
 
 def test_theme_persist_failures_are_reported_on_every_page(client):
-    for path in ("/", "/generate", "/history"):
+    for path in ("/", "/config", "/history"):
         assert 'id="app-status"' in client.get(path).text, (
             f"{path} needs the shared status container for theme failures"
         )

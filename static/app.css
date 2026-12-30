@@ -244,7 +244,8 @@ code {
 .icon-btn:focus-visible,
 .icon-btn:focus-visible,
 .theme-switch:focus-visible,
-.rail-item:focus-visible {
+.rail-item:focus-visible,
+.rail-brand:focus-visible {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }
@@ -479,10 +480,13 @@ code {
   color: var(--md-sys-color-on-primary);
   display: grid;
   place-items: center;
-  font-weight: 700;
-  font-size: 18px;
+  text-decoration: none;
   margin-bottom: 8px;
   flex: 0 0 auto;
+}
+.rail-brand .icon {
+  width: 24px;
+  height: 24px;
 }
 .rail-nav {
   display: flex;

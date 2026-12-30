@@ -293,7 +293,7 @@ def test_models_falls_back_to_curated_when_the_catalog_is_unreachable(client):
 def test_config_page_keeps_its_dropdown_when_the_catalog_is_unreachable(client):
     UPSTREAM.catalog_status = 503
 
-    page = client.get("/")
+    page = client.get("/config")
     assert page.status_code == 200
     assert 'id="model"' in page.text
     assert "speechify/simba-3.5" in page.text

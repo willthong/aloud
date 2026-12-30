@@ -669,7 +669,7 @@ def _page_context(request: Request) -> dict[str, Any]:
     return {"request": request, "config": config, "theme": config["theme"] or "light"}
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/config", response_class=HTMLResponse)
 async def config_page(request: Request) -> HTMLResponse:
     context = _page_context(request)
     models, catalog_error = await _models_for_page()
@@ -685,6 +685,7 @@ async def config_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "config.html", context)
 
 
+@app.get("/", response_class=HTMLResponse)
 @app.get("/generate", response_class=HTMLResponse)
 def generate_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "generate.html", _page_context(request))

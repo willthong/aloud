@@ -11,6 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link rel="stylesheet" href="/static/app.css" />
     <script defer src="/static/app.js"></script>
     {% block head %}{% endblock %}
@@ -18,12 +19,14 @@
   <body data-page="{% block page %}{% endblock %}">
     <div class="shell">
       <aside class="rail" aria-label="Primary navigation">
-        <div class="rail-brand" title="Aloud">A</div>
+        <a class="rail-brand" href="/" title="Aloud" aria-label="Aloud — Generate">
+          {{ icon("speaker") }}
+        </a>
         <nav class="rail-nav">
           <a
-            href="/generate"
+            href="/"
             class="rail-item"
-            {% if request.url.path == '/generate' %}aria-current="page"{% endif %}
+            {% if request.url.path in ['/', '/generate'] %}aria-current="page"{% endif %}
           >
             <span class="rail-pill">{{ icon("generate") }}</span>
             <span>Generate</span>
@@ -37,9 +40,9 @@
             <span>History</span>
           </a>
           <a
-            href="/"
+            href="/config"
             class="rail-item"
-            {% if request.url.path == '/' %}aria-current="page"{% endif %}
+            {% if request.url.path == '/config' %}aria-current="page"{% endif %}
           >
             <span class="rail-pill">{{ icon("config") }}</span>
             <span>Config</span>
